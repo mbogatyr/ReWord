@@ -1,0 +1,188 @@
+import Foundation
+import Testing
+@testable import ReWordKit
+
+private func fixture(_ name: String) throws -> String {
+    let url = try #require(Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures"))
+    return try String(contentsOf: url, encoding: .utf8)
+}
+
+private let base = URL(string: "http://localhost:1234/v1")!
+
+private func ok() -> MockHTTPClient { MockHTTPClient(responses: [(200, Data("{}".utf8))]) }
+
+private func manager(_ runner: MockCommandRunner, _ http: MockHTTPClient,
+                     poll: Duration = .milliseconds(1), timeout: Duration = .milliseconds(50)) -> LMStudioManager {
+    LMStudioManager(lmsPath: "~/.lmstudio/bin/lms", baseURL: base, idleMinutes: 15,
+                    runner: runner, http: http, pollInterval: poll, startTimeout: timeout)
+}
+
+private func ps(_ items: [(String, String)]) -> CommandResult {
+    let body = items.map { "{\"identifier\":\"\($0.0)\",\"modelKey\":\"\($0.1)\"}" }.joined(separator: ",")
+    return CommandResult(status: 0, stdout: "[\(body)]")
+}
+
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var v = false
+    var value: Bool { lock.withLock { v } }
+    func set() { lock.withLock { v = true } }
+}
+
+@Test func parsesDownloadedLLMsOnly() async throws {
+    let runner = MockCommandRunner([["ls"]: [CommandResult(status: 0, stdout: try fixture("lms-ls"))]])
+    let models = try await manager(runner, ok()).downloadedModels()
+    #expect(models.contains(LMModel(modelKey: "google/gemma-4-e4b", displayName: "Gemma 4 E4B")))
+    #expect(!models.contains { $0.modelKey.contains("embed") })
+    #expect(runner.calls == [["ls", "--json"]])
+}
+
+@Test func parsesLoadedModelsFromRealFixture() async throws {
+    let runner = MockCommandRunner([["ps"]: [CommandResult(status: 0, stdout: try fixture("lms-ps"))]])
+    let loaded = try await manager(runner, ok()).loadedModels()
+    #expect(loaded == [LMLoadedModel(identifier: "google/gemma-4-e4b", modelKey: "google/gemma-4-e4b")])
+}
+
+@Test func isServerRunningUsesModelsEndpointWithShortTimeout() async {
+    let http = ok()
+    #expect(await manager(MockCommandRunner(), http).isServerRunning())
+    #expect(http.requests.first?.url?.absoluteString == "http://localhost:1234/v1/models")
+    #expect(http.requests.first?.timeoutInterval == 2)
+    let bad = MockHTTPClient(responses: [(500, Data())])
+    #expect(await manager(MockCommandRunner(), bad).isServerRunning() == false)
+}
+
+@Test func prepareSkipsWhenAlreadyLoaded() async throws {
+    let runner = MockCommandRunner([["ps"]: [ps([("google/gemma-4-e4b", "google/gemma-4-e4b")])]])
+    let flag = Flag()
+    try await manager(runner, ok()).prepare(model: "google/gemma-4-e4b") { flag.set() }
+    #expect(!runner.calls.contains { $0.first == "load" })
+    #expect(!flag.value)
+}
+
+@Test func prepareStartsServerWhenDown() async throws {
+    let http = MockHTTPClient(replies: [.failure(URLError(.cannotConnectToHost)), .response(status: 200, body: Data())])
+    let runner = MockCommandRunner([["ps"]: [ps([("m", "m")])]])
+    try await manager(runner, http).prepare(model: "m") {}
+    #expect(runner.calls.first == ["server", "start"])
+}
+
+@Test func startServerFailsWhenNeverResponds() async {
+    let http = MockHTTPClient(error: URLError(.cannotConnectToHost))
+    let runner = MockCommandRunner([["server", "start"]: [CommandResult(status: 0, stderr: "boom")]])
+    await #expect(throws: LMStudioError.serverStartFailed("boom")) {
+        try await manager(runner, http).startServer()
+    }
+}
+
+@Test func startServerFailsOnNonZeroExit() async {
+    let runner = MockCommandRunner([["server", "start"]: [CommandResult(status: 1, stderr: "nope")]])
+    await #expect(throws: LMStudioError.serverStartFailed("nope")) {
+        try await manager(runner, MockHTTPClient()).startServer()
+    }
+}
+
+@Test func prepareUnloadsOnlyOwnedModel() async throws {
+    let runner = MockCommandRunner()
+    runner.set(["ls"], CommandResult(status: 0, stdout: try fixture("lms-ls")))
+    runner.set(["ps"],
+               ps([]),
+               ps([("other", "other"), ("google/gemma-4-12b", "google/gemma-4-12b")]))
+    let http = MockHTTPClient(replies: [.response(status: 200, body: Data()), .response(status: 200, body: Data())])
+    let m = manager(runner, http)
+    try await m.prepare(model: "google/gemma-4-12b") {}
+    try await m.prepare(model: "google/gemma-4-e4b") {}
+    let calls = runner.calls
+    #expect(calls.contains(["unload", "google/gemma-4-12b"]))
+    #expect(!calls.contains(["unload", "other"]))
+    #expect(calls.last == ["load", "google/gemma-4-e4b", "--identifier", "google/gemma-4-e4b", "-y", "--ttl", "900"])
+}
+
+@Test func prepareCallsOnLoadingStartedBeforeLoad() async throws {
+    let runner = MockCommandRunner()
+    runner.set(["ls"], CommandResult(status: 0, stdout: try fixture("lms-ls")))
+    runner.set(["ps"], ps([]))
+    let flag = Flag()
+    try await manager(runner, ok()).prepare(model: "google/gemma-4-e4b") { flag.set() }
+    #expect(flag.value)
+}
+
+@Test func manualLoadHasNoTTLAndIsNotOwned() async throws {
+    let runner = MockCommandRunner()
+    runner.set(["ls"], CommandResult(status: 0, stdout: try fixture("lms-ls")))
+    runner.set(["ps"], ps([("google/gemma-4-12b", "google/gemma-4-12b")]))
+    let http = MockHTTPClient(replies: [.response(status: 200, body: Data())])
+    let m = manager(runner, http)
+    try await m.load("google/gemma-4-12b", auto: false)
+    #expect(runner.calls[0] == ["load", "google/gemma-4-12b", "--identifier", "google/gemma-4-12b", "-y"])
+    try await m.prepare(model: "google/gemma-4-e4b") {}
+    #expect(!runner.calls.contains { $0.first == "unload" })
+}
+
+@Test func unloadRemovesOwnership() async throws {
+    let runner = MockCommandRunner()
+    runner.set(["ls"], CommandResult(status: 0, stdout: try fixture("lms-ls")))
+    runner.set(["ps"], ps([("google/gemma-4-12b", "google/gemma-4-12b")]))
+    let http = MockHTTPClient(replies: [.response(status: 200, body: Data())])
+    let m = manager(runner, http)
+    try await m.load("google/gemma-4-12b", auto: true)
+    try await m.unload("google/gemma-4-12b")
+    let before = runner.calls.count
+    try await m.prepare(model: "google/gemma-4-e4b") {}
+    #expect(!runner.calls[before...].contains { $0.first == "unload" })
+}
+
+@Test func updateAffectsSubsequentLoads() async throws {
+    let runner = MockCommandRunner()
+    let m = manager(runner, ok())
+    await m.update(lmsPath: "/opt/lms", idleMinutes: 5)
+    try await m.load("x", auto: true)
+    #expect(runner.calls.last?.suffix(2) == ["--ttl", "300"])
+}
+
+@Test func unknownModelThrows() async throws {
+    let runner = MockCommandRunner()
+    runner.set(["ls"], CommandResult(status: 0, stdout: try fixture("lms-ls")))
+    runner.set(["ps"], ps([]))
+    await #expect(throws: LMStudioError.modelNotDownloaded("nope")) {
+        try await manager(runner, ok()).prepare(model: "nope") {}
+    }
+    #expect(!runner.calls.contains { $0.first == "load" })
+}
+
+@Test func loadFailureSurfacesStderr() async {
+    let runner = MockCommandRunner([["load"]: [CommandResult(status: 1, stderr: "OOM")]])
+    await #expect(throws: LMStudioError.loadFailed(model: "m", details: "OOM")) {
+        try await manager(runner, ok()).load("m", auto: true)
+    }
+}
+
+@Test func missingCLIThrows() async {
+    let m = LMStudioManager(lmsPath: "/nonexistent/lms", baseURL: base, idleMinutes: 15,
+                            runner: ProcessCommandRunner(), http: ok())
+    await #expect(throws: LMStudioError.cliNotFound("/nonexistent/lms")) {
+        try await m.downloadedModels()
+    }
+}
+
+@Test func processRunnerCapturesOutputAndStatus() async throws {
+    let r = try await ProcessCommandRunner().run(URL(fileURLWithPath: "/bin/sh"),
+                                                 ["-c", "echo out; echo err 1>&2; exit 3"])
+    #expect(r == CommandResult(status: 3, stdout: "out\n", stderr: "err\n"))
+}
+
+@Test func processRunnerHandlesLargeOutput() async throws {
+    let r = try await ProcessCommandRunner().run(URL(fileURLWithPath: "/bin/sh"),
+                                                 ["-c", "yes x | head -c 500000; yes y | head -c 500000 1>&2"])
+    #expect(r.stdout.count == 500000)
+    #expect(r.stderr.count == 500000)
+}
+
+@Test func processRunnerCancellationTerminates() async throws {
+    let start = ContinuousClock.now
+    let task = Task { try await ProcessCommandRunner().run(URL(fileURLWithPath: "/bin/sleep"), ["30"]) }
+    try await Task.sleep(for: .milliseconds(200))
+    task.cancel()
+    _ = try? await task.value
+    #expect(ContinuousClock.now - start < .seconds(10))
+}
