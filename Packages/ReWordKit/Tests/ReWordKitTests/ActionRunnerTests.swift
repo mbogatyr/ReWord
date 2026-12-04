@@ -385,5 +385,6 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         #expect(UserMessages.text(for: LMStudioError.loadFailed(model: "m", details: "d"), provider: .lmStudio) == "LM Studio не загрузил m: d")
         #expect(UserMessages.text(for: LMStudioError.cliNotFound("/p"), provider: .lmStudio) == "Не найдена утилита lms: /p")
         #expect(UserMessages.text(for: LLMError.http(status: 500, message: "x"), provider: .openAI) == "OpenAI вернул ошибку 500: x")
+        #expect(UserMessages.text(for: LLMError.truncated, provider: .gemini) == "Ответ модели обрезан — текст не изменён")
     }
 }

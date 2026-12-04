@@ -33,6 +33,7 @@ public struct OpenAICompatibleProvider: LLMProvider {
               let first = choices.first,
               let message = first["message"] as? [String: Any]
         else { throw LLMError.decoding }
+        if first["finish_reason"] as? String == "length" { throw LLMError.truncated }
         guard let content = message["content"] as? String,
               !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { throw LLMError.emptyResponse }

@@ -27,8 +27,10 @@ public struct GeminiProvider: LLMProvider {
         let data = try await http.perform(req)
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let candidates = obj["candidates"] as? [[String: Any]],
-              let first = candidates.first,
-              let content = first["content"] as? [String: Any],
+              let first = candidates.first
+        else { throw LLMError.decoding }
+        if first["finishReason"] as? String == "MAX_TOKENS" { throw LLMError.truncated }
+        guard let content = first["content"] as? [String: Any],
               let parts = content["parts"] as? [[String: Any]]
         else { throw LLMError.decoding }
         let text = parts.compactMap { $0["text"] as? String }.joined()

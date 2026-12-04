@@ -30,6 +30,7 @@ public struct AnthropicProvider: LLMProvider {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let content = obj["content"] as? [[String: Any]]
         else { throw LLMError.decoding }
+        if obj["stop_reason"] as? String == "max_tokens" { throw LLMError.truncated }
         let text = content
             .filter { $0["type"] as? String == "text" }
             .compactMap { $0["text"] as? String }

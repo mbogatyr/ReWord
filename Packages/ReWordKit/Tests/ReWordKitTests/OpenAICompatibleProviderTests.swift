@@ -110,3 +110,13 @@ private func provider(_ http: MockHTTPClient, key: String? = "sk-1") -> OpenAICo
     #expect(http.requests[0].httpMethod == "GET")
     #expect(http.requests[0].url?.absoluteString == "https://api.openai.com/v1/models")
 }
+
+@Test func lengthFinishReasonIsTruncated() async {
+    let http = MockHTTPClient(responses: [(200, json(#"{"choices":[{"message":{"content":"Half a sen"},"finish_reason":"length"}]}"#))])
+    await #expect(throws: LLMError.truncated) { try await provider(http).complete(req) }
+}
+
+@Test func stopFinishReasonIsNotTruncated() async throws {
+    let http = MockHTTPClient(responses: [(200, json(#"{"choices":[{"message":{"content":"Done."},"finish_reason":"stop"}]}"#))])
+    #expect(try await provider(http).complete(req) == "Done.")
+}

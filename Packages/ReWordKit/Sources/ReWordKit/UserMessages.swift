@@ -18,6 +18,7 @@ public enum UserMessages {
             case .network(let m): return "Нет связи с \(p): \(m)"
             case .http(let s, let m): return "\(p) вернул ошибку \(s): \(m)"
             case .emptyResponse: return "Модель вернула пустой ответ."
+            case .truncated: return "Ответ модели обрезан — текст не изменён"
             case .decoding: return "Не удалось разобрать ответ \(p)."
             }
         }

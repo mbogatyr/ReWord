@@ -28,6 +28,8 @@ public enum LLMError: Error, Equatable {
     case timeout
     case network(String)
     case emptyResponse
+    /// The model hit its output-token limit; the text is incomplete.
+    case truncated
     case decoding
 }
 

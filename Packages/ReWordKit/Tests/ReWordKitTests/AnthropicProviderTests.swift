@@ -85,3 +85,13 @@ private func provider(_ http: MockHTTPClient) -> AnthropicProvider {
 @Test func stringValuedErrorBodyYieldsMessage() {
     #expect(mapHTTPStatus(500, body: json(#"{"error":"some text"}"#)) == .http(status: 500, message: "some text"))
 }
+
+@Test func anthropicMaxTokensStopReasonIsTruncated() async {
+    let http = MockHTTPClient(responses: [(200, json(#"{"content":[{"type":"text","text":"Half"}],"stop_reason":"max_tokens"}"#))])
+    await #expect(throws: LLMError.truncated) { try await provider(http).complete(req) }
+}
+
+@Test func anthropicEndTurnIsNotTruncated() async throws {
+    let http = MockHTTPClient(responses: [(200, json(#"{"content":[{"type":"text","text":"Done"}],"stop_reason":"end_turn"}"#))])
+    #expect(try await provider(http).complete(req) == "Done")
+}

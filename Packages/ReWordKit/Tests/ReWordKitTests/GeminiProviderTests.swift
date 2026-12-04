@@ -70,3 +70,13 @@ private func provider(_ http: MockHTTPClient) -> GeminiProvider {
     #expect(r.url?.absoluteString == "https://generativelanguage.googleapis.com/v1beta/models")
     #expect(r.value(forHTTPHeaderField: "x-goog-api-key") == "gk-1")
 }
+
+@Test func geminiMaxTokensFinishReasonIsTruncated() async {
+    let http = MockHTTPClient(responses: [(200, json(#"{"candidates":[{"content":{"parts":[{"text":"Half"}]},"finishReason":"MAX_TOKENS"}]}"#))])
+    await #expect(throws: LLMError.truncated) { try await provider(http).complete(req) }
+}
+
+@Test func geminiStopFinishReasonIsNotTruncated() async throws {
+    let http = MockHTTPClient(responses: [(200, json(#"{"candidates":[{"content":{"parts":[{"text":"Done"}]},"finishReason":"STOP"}]}"#))])
+    #expect(try await provider(http).complete(req) == "Done")
+}
