@@ -10,11 +10,17 @@ final class LongTextConfirmer: LongTextConfirming {
         alert.messageText = "Выделено \(count) символов. Отправить в нейросеть?"
         alert.addButton(withTitle: "Отправить")
         alert.addButton(withTitle: "Отмена")
-        // While a run is active the global Esc hotkey cancels it; close the alert in that case too.
+        // While a run is active the global Esc hotkey cancels it; close the alert in that case too —
+        // but only if it is still the modal window (the abort is delivered asynchronously).
+        let alertWindow = ObjectIdentifier(alert.window)
         let confirmed = await withTaskCancellationHandler {
             alert.runModal() == .alertFirstButtonReturn
         } onCancel: {
-            DispatchQueue.main.async { MainActor.assumeIsolated { NSApp.abortModal() } }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if let modal = NSApp.modalWindow, ObjectIdentifier(modal) == alertWindow { NSApp.abortModal() }
+                }
+            }
         }
 
         if let app = NSRunningApplication(processIdentifier: pid) {

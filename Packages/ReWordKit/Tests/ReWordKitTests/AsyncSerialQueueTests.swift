@@ -58,3 +58,17 @@ private final class QueueLog {
     let value = await queue.run { "ok" }
     #expect(value == "ok")
 }
+
+@Test @MainActor func serialQueueSubmitFromInsideOperationRunsBeforeLaterWork() async {
+    let queue = AsyncSerialQueue()
+    let log = QueueLog()
+    var later: Task<Void, Never>?
+
+    await queue.run {
+        log.events.append("op")
+        queue.submit { log.events.append("grace") } // follow-up keeps holding the queue
+        later = queue.submit { log.events.append("later") } // enqueued afterwards in the same turn
+    }
+    await later?.value
+    #expect(log.events == ["op", "grace", "later"])
+}
