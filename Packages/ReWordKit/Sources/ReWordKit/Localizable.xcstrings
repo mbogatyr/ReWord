@@ -1,0 +1,518 @@
+{
+  "sourceLanguage": "ru",
+  "strings": {
+    "Нет выделенного текста": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет выделенного текста"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No text selected"
+          }
+        }
+      }
+    },
+    "Окно сменилось — результат сохранён в истории": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Окно сменилось — результат сохранён в истории"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The window changed — the result was saved to history"
+          }
+        }
+      }
+    },
+    "Результат скопирован в буфер обмена": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Результат скопирован в буфер обмена"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The result was copied to the clipboard"
+          }
+        }
+      }
+    },
+    "Нет доступа к Универсальному доступу — выдайте его в меню ReWord": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет доступа к Универсальному доступу — выдайте его в меню ReWord"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accessibility access is missing — grant it from the ReWord menu"
+          }
+        }
+      }
+    },
+    "Файл настроек ReWord повреждён и сохранён как %@; загружены значения по умолчанию": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл настроек ReWord повреждён и сохранён как %@; загружены значения по умолчанию"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ReWord settings file was corrupted and saved as %@; defaults were loaded"
+          }
+        }
+      }
+    },
+    "Не задан API-ключ для %@. Откройте Настройки → Провайдеры.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не задан API-ключ для %@. Откройте Настройки → Провайдеры."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No API key set for %@. Open Settings → Providers."
+          }
+        }
+      }
+    },
+    "Не задан адрес для %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не задан адрес для %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No address set for %@."
+          }
+        }
+      }
+    },
+    "%@ не принял ключ. Проверьте его в настройках.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не принял ключ. Проверьте его в настройках."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ rejected the key. Check it in Settings."
+          }
+        }
+      }
+    },
+    "%@: превышен лимит запросов. Попробуйте позже.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: превышен лимит запросов. Попробуйте позже."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: rate limit exceeded. Try again later."
+          }
+        }
+      }
+    },
+    "%@ не ответил вовремя.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не ответил вовремя."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ did not respond in time."
+          }
+        }
+      }
+    },
+    "Нет связи с %@: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет связи с %@: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't reach %@: %@"
+          }
+        }
+      }
+    },
+    "%@ вернул ошибку %lld: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ вернул ошибку %lld: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ returned error %lld: %@"
+          }
+        }
+      }
+    },
+    "Модель вернула пустой ответ.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель вернула пустой ответ."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model returned an empty response."
+          }
+        }
+      }
+    },
+    "Ответ модели обрезан — текст не изменён": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ответ модели обрезан — текст не изменён"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model's response was truncated — the text was not changed"
+          }
+        }
+      }
+    },
+    "Не удалось разобрать ответ %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось разобрать ответ %@."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not parse the response from %@."
+          }
+        }
+      }
+    },
+    "Сервер LM Studio не запущен": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер LM Studio не запущен"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LM Studio server is not running"
+          }
+        }
+      }
+    },
+    "Не найдена утилита lms: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не найдена утилита lms: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The lms utility was not found: %@"
+          }
+        }
+      }
+    },
+    "Не удалось запустить сервер LM Studio: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось запустить сервер LM Studio: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start the LM Studio server: %@"
+          }
+        }
+      }
+    },
+    "Модель %@ не скачана в LM Studio.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель %@ не скачана в LM Studio."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model %@ is not downloaded in LM Studio."
+          }
+        }
+      }
+    },
+    "LM Studio не загрузил %@: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LM Studio не загрузил %@: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LM Studio failed to load %@: %@"
+          }
+        }
+      }
+    },
+    "Ошибка LM Studio: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка LM Studio: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LM Studio error: %@"
+          }
+        }
+      }
+    },
+    "Перефразировать": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перефразировать"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rephrase"
+          }
+        }
+      }
+    },
+    "Исправить ошибки": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправить ошибки"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix mistakes"
+          }
+        }
+      }
+    },
+    "Перевести RU↔EN": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перевести RU↔EN"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate RU↔EN"
+          }
+        }
+      }
+    },
+    "Официальнее": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Официальнее"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More formal"
+          }
+        }
+      }
+    },
+    "Свой (OpenAI-совместимый)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свой (OpenAI-совместимый)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom (OpenAI-compatible)"
+          }
+        }
+      }
+    },
+    "Без названия": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без названия"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untitled"
+          }
+        }
+      }
+    },
+    "сервер не ответил за 15 с": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "сервер не ответил за 15 с"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the server did not respond within 15 s"
+          }
+        }
+      }
+    },
+    "Не удалось разобрать вывод lms ls": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось разобрать вывод lms ls"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not parse the output of lms ls"
+          }
+        }
+      }
+    },
+    "Не удалось разобрать ответ сервера LM Studio": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось разобрать ответ сервера LM Studio"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not parse the LM Studio server response"
+          }
+        }
+      }
+    },
+    "Не удалось разобрать вывод lms ps": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось разобрать вывод lms ps"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not parse the output of lms ps"
+          }
+        }
+      }
+    },
+    "Команда не завершилась за %lld с": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда не завершилась за %lld с"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The command did not finish within %lld s"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

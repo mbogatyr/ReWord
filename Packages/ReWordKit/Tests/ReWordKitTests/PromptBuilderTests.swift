@@ -3,7 +3,7 @@ import Foundation
 @testable import ReWordKit
 
 @Test func templatesAreTheFourFromSpec() {
-    #expect(ActionTemplates.all.map(\.name) == ["Перефразировать", "Исправить ошибки", "Перевести RU↔EN", "Официальнее"])
+    #expect(ActionTemplates.all.map(\.name) == [L10n.string("Перефразировать"), L10n.string("Исправить ошибки"), L10n.string("Перевести RU↔EN"), L10n.string("Официальнее")])
 }
 
 @Test func templatesGetFreshIDsPerAccess() {

@@ -335,7 +335,7 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         h.preparer.error = LMStudioError.modelNotDownloaded("x")
         await h.runner.run(action(.lmStudio, model: "x"))
         #expect(h.provider.calls == 0)
-        #expect(h.notifier.messages == ["Модель x не скачана в LM Studio."])
+        #expect(h.notifier.messages == [L10n.string("Модель \("x") не скачана в LM Studio.")])
     }
 
     /// `viaRunner`: cancel through runner.cancel() (stale token); otherwise cancel the Task (Task.isCancelled).
@@ -475,11 +475,11 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
     }
 
     @Test func userMessagesForLMStudioErrors() {
-        #expect(UserMessages.text(for: LMStudioError.commandFailed("boom"), provider: .lmStudio) == "Ошибка LM Studio: boom")
-        #expect(UserMessages.text(for: LMStudioError.serverStartFailed("d"), provider: .lmStudio) == "Не удалось запустить сервер LM Studio: d")
-        #expect(UserMessages.text(for: LMStudioError.loadFailed(model: "m", details: "d"), provider: .lmStudio) == "LM Studio не загрузил m: d")
-        #expect(UserMessages.text(for: LMStudioError.cliNotFound("/p"), provider: .lmStudio) == "Не найдена утилита lms: /p")
-        #expect(UserMessages.text(for: LLMError.http(status: 500, message: "x"), provider: .openAI) == "OpenAI вернул ошибку 500: x")
-        #expect(UserMessages.text(for: LLMError.truncated, provider: .gemini) == "Ответ модели обрезан — текст не изменён")
+        #expect(UserMessages.text(for: LMStudioError.commandFailed("boom"), provider: .lmStudio) == L10n.string("Ошибка LM Studio: \("boom")"))
+        #expect(UserMessages.text(for: LMStudioError.serverStartFailed("d"), provider: .lmStudio) == L10n.string("Не удалось запустить сервер LM Studio: \("d")"))
+        #expect(UserMessages.text(for: LMStudioError.loadFailed(model: "m", details: "d"), provider: .lmStudio) == L10n.string("LM Studio не загрузил \("m"): \("d")"))
+        #expect(UserMessages.text(for: LMStudioError.cliNotFound("/p"), provider: .lmStudio) == L10n.string("Не найдена утилита lms: \("/p")"))
+        #expect(UserMessages.text(for: LLMError.http(status: 500, message: "x"), provider: .openAI) == L10n.string("\("OpenAI") вернул ошибку \(500): \("x")"))
+        #expect(UserMessages.text(for: LLMError.truncated, provider: .gemini) == L10n.string("Ответ модели обрезан — текст не изменён"))
     }
 }

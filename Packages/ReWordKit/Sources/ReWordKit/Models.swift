@@ -9,7 +9,7 @@ public enum ProviderKind: String, Codable, CaseIterable, Sendable, CodingKeyRepr
         case .anthropic: "Claude"
         case .gemini: "Gemini"
         case .lmStudio: "LM Studio"
-        case .custom: "Свой (OpenAI-совместимый)"
+        case .custom: L10n.string("Свой (OpenAI-совместимый)")
         }
     }
 
@@ -53,7 +53,7 @@ public struct Action: Codable, Identifiable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = (try? c.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
-        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? "Без названия"
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? L10n.string("Без названия")
         instruction = (try? c.decodeIfPresent(String.self, forKey: .instruction)) ?? ""
         provider = (try? c.decodeIfPresent(ProviderKind.self, forKey: .provider)) ?? .lmStudio
         model = (try? c.decodeIfPresent(String.self, forKey: .model)) ?? "google/gemma-4-e4b"

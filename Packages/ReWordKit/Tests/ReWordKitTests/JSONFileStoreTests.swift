@@ -75,7 +75,7 @@ private func files(in dir: URL) -> [String] {
 
 @Test func corruptFileMessageNamesTheCopy() {
     #expect(UserMessages.corruptFile("actions.corrupt-20261204-090507.json")
-            == "Файл настроек ReWord повреждён и сохранён как actions.corrupt-20261204-090507.json; загружены значения по умолчанию")
+            .contains("actions.corrupt-20261204-090507.json"))
 }
 
 @Test func supportDirectoryIsReWordUnderApplicationSupport() {

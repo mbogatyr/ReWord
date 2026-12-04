@@ -228,7 +228,7 @@ private final class Flag: @unchecked Sendable {
         try await manager(r1, MockHTTPClient()).startServer()
     }
     let r2 = MockCommandRunner([["server", "start"]: [CommandResult(status: 0)]])
-    await #expect(throws: LMStudioError.serverStartFailed("сервер не ответил за 15 с")) {
+    await #expect(throws: LMStudioError.serverStartFailed(L10n.string("сервер не ответил за 15 с"))) {
         try await manager(r2, MockHTTPClient(error: URLError(.cannotConnectToHost))).startServer()
     }
 }
@@ -333,5 +333,5 @@ private func reply(_ body: String, status: Int = 200) -> MockHTTPClient.Reply {
 }
 
 @Test func serverNotRunningMessage() {
-    #expect(UserMessages.text(for: LMStudioError.serverNotRunning, provider: .lmStudio) == "Сервер LM Studio не запущен")
+    #expect(UserMessages.text(for: LMStudioError.serverNotRunning, provider: .lmStudio) == L10n.string("Сервер LM Studio не запущен"))
 }

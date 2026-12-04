@@ -25,7 +25,7 @@ import Foundation
     #expect(ProviderKind.lmStudio.needsAPIKey == false)
     #expect(ProviderKind.custom.needsAPIKey == false)
     #expect(ProviderKind.openAI.needsAPIKey == true)
-    #expect(ProviderKind.custom.displayName == "Свой (OpenAI-совместимый)")
+    #expect(ProviderKind.custom.displayName == L10n.string("Свой (OpenAI-совместимый)"))
 }
 
 @Test func settingsDecodeEmptyObjectToDefaults() throws {
@@ -55,6 +55,6 @@ import Foundation
     #expect(list.count == 2)
     #expect(list[0].name == "A")
     #expect(list[0].provider == .lmStudio)
-    #expect(list[1].name == "Без названия")
+    #expect(list[1].name == L10n.string("Без названия"))
     #expect(list[0].id != list[1].id)
 }

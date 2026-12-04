@@ -96,7 +96,7 @@ public actor LMStudioManager: LocalModelPreparing {
         } catch LMStudioError.commandFailed(let details) {
             throw LMStudioError.serverStartFailed(details)
         }
-        let details = Self.firstNonEmpty(result.stderr, result.stdout) ?? "сервер не ответил за 15 с"
+        let details = Self.firstNonEmpty(result.stderr, result.stdout) ?? L10n.string("сервер не ответил за 15 с")
         guard result.status == 0 else {
             throw LMStudioError.serverStartFailed(details)
         }
@@ -140,7 +140,7 @@ public actor LMStudioManager: LocalModelPreparing {
             return entries.filter { $0.type == "llm" }
                 .map { LMModel(modelKey: $0.modelKey, displayName: $0.displayName ?? $0.modelKey) }
         } catch {
-            throw LMStudioError.commandFailed("Не удалось разобрать вывод lms ls")
+            throw LMStudioError.commandFailed(L10n.string("Не удалось разобрать вывод lms ls"))
         }
     }
 
@@ -165,7 +165,7 @@ public actor LMStudioManager: LocalModelPreparing {
         let data = try await http.perform(request)
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = obj["data"] as? [Any]
-        else { throw LMStudioError.commandFailed("Не удалось разобрать ответ сервера LM Studio") }
+        else { throw LMStudioError.commandFailed(L10n.string("Не удалось разобрать ответ сервера LM Studio")) }
         return items.compactMap { item in
             guard let entry = item as? [String: Any], let id = entry["id"] as? String,
                   (entry["state"] as? String)?.lowercased() == "loaded" else { return nil }
@@ -188,7 +188,7 @@ public actor LMStudioManager: LocalModelPreparing {
             let entries = try JSONDecoder().decode([PSEntry].self, from: Data(result.stdout.utf8))
             return entries.map { LMLoadedModel(identifier: $0.identifier, modelKey: $0.modelKey) }
         } catch {
-            throw LMStudioError.commandFailed("Не удалось разобрать вывод lms ps")
+            throw LMStudioError.commandFailed(L10n.string("Не удалось разобрать вывод lms ps"))
         }
     }
 

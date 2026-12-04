@@ -140,7 +140,7 @@ public struct ProcessCommandRunner: CommandRunner {
                     }
                     if box.timedOut {
                         cont.resume(throwing: LMStudioError.commandFailed(
-                            "Команда не завершилась за \(Int(timeout.map { $0.components.seconds } ?? 0)) с"))
+                            L10n.string("Команда не завершилась за \(Int(timeout.map { $0.components.seconds } ?? 0)) с")))
                         return
                     }
                     cont.resume(returning: CommandResult(

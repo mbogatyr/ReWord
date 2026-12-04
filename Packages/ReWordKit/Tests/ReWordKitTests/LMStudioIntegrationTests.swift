@@ -39,14 +39,14 @@ struct LMStudioIntegrationTests {
 
             let provider = OpenAICompatibleProvider(baseURL: Self.baseURL, apiKey: nil, timeout: 300, http: http)
 
-            let translated = try await run("Перевести RU↔EN", "What is 2+2?", provider: provider)
+            let translated = try await run(L10n.string("Перевести RU↔EN"), "What is 2+2?", provider: provider)
             #expect(Self.hasCyrillic(translated))
             #expect(translated.trimmingCharacters(in: .whitespacesAndNewlines) != "4")
 
-            let fixed = try await run("Исправить ошибки", "Превет, как дила?", provider: provider)
+            let fixed = try await run(L10n.string("Исправить ошибки"), "Превет, как дила?", provider: provider)
             #expect(fixed.contains("Привет"))
 
-            let rephrased = try await run("Перефразировать", "Завтра мы обязательно встретимся в офисе и обсудим все детали проекта.", provider: provider)
+            let rephrased = try await run(L10n.string("Перефразировать"), "Завтра мы обязательно встретимся в офисе и обсудим все детали проекта.", provider: provider)
             #expect(!rephrased.isEmpty)
             #expect(Self.hasCyrillic(rephrased))
             let firstLine = rephrased.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? ""
