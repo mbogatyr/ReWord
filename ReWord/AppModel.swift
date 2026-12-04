@@ -19,6 +19,7 @@ final class AppModel {
     @ObservationIgnored let secrets: SecretStore
     @ObservationIgnored let notifier: UserNotifier
     @ObservationIgnored let hotkeys = HotkeyCenter()
+    @ObservationIgnored private let quickMenu = QuickMenuPresenter()
 
     @ObservationIgnored private let actionsStore: JSONFileStore<[Action]>
     @ObservationIgnored private let settingsStore: JSONFileStore<AppSettings>
@@ -153,6 +154,20 @@ final class AppModel {
         runner.trigger(action)
     }
 
+    /// Quick-menu hotkey: same Accessibility guard as actions; no menu while a run is in progress.
+    func showQuickMenu() {
+        guard runner.state == .idle else { return }
+        refreshAccessibility()
+        guard accessibilityGranted else {
+            notifier.notify(UserMessages.accessibilityMissing)
+            return
+        }
+        quickMenu.show(actions: actions) { [weak self] action in
+            guard let self, let current = self.actions.first(where: { $0.id == action.id }) else { return }
+            self.perform(current)
+        }
+    }
+
     private func syncHotkeys() {
         hotkeys.sync(
             actions: actions,
@@ -161,7 +176,7 @@ final class AppModel {
                 guard let self, let current = self.actions.first(where: { $0.id == action.id }) else { return }
                 self.perform(current)
             },
-            onQuickMenu: {}, // Filled by Task 11 (QuickMenuPresenter).
+            onQuickMenu: { [weak self] in self?.showQuickMenu() },
             onCancel: { [weak self] in self?.runner.cancel() })
     }
 

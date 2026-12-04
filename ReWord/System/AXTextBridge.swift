@@ -150,13 +150,13 @@ final class AXTextBridge: TextBridging {
 
     // MARK: Accessibility reads
 
-    private static func appElement(_ pid: pid_t) -> AXUIElement {
+    static func appElement(_ pid: pid_t) -> AXUIElement {
         let element = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(element, messagingTimeout)
         return element
     }
 
-    private static func focusedElement(of app: AXUIElement) -> AXUIElement? {
+    static func focusedElement(of app: AXUIElement) -> AXUIElement? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(app, focusedElementAttribute, &value) == .success,
               let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
@@ -179,6 +179,21 @@ final class AXTextBridge: TextBridging {
         var range = CFRange()
         guard AXValueGetValue(value as! AXValue, .cfRange, &range) else { return nil }
         return BridgePolicy.TextRange(location: range.location, length: range.length)
+    }
+
+    /// Bounds of the focused element's selection (or caret) in AX global coordinates (top-left origin).
+    static func caretBounds(pid: pid_t) -> CGRect? {
+        guard let element = focusedElement(of: appElement(pid)) else { return nil }
+        var rangeValue: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, selectedRangeAttribute, &rangeValue) == .success,
+              let rangeValue, CFGetTypeID(rangeValue) == AXValueGetTypeID() else { return nil }
+        var bounds: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(
+                element, "AXBoundsForRange" as CFString, rangeValue, &bounds) == .success,
+              let bounds, CFGetTypeID(bounds) == AXValueGetTypeID() else { return nil }
+        var rect = CGRect.zero
+        guard AXValueGetValue(bounds as! AXValue, .cgRect, &rect) else { return nil }
+        return rect
     }
 
     // MARK: Timing
