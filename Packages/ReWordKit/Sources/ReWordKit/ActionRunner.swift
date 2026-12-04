@@ -47,10 +47,21 @@ public enum RunnerState: Equatable, Sendable {
     case loadingModel(actionID: UUID, model: String)
 }
 
+/// Audible milestones of a run. A cancelled run ends without `succeeded`/`failed`.
+public enum RunEvent: Equatable, Sendable {
+    /// Selection captured (and long text confirmed); the model is about to be asked.
+    case started
+    /// A result was produced: pasted, saved to history or copied.
+    case succeeded
+    /// The run ended with a user-visible problem (no selection, provider error, …).
+    case failed
+}
+
 @MainActor @Observable
 public final class ActionRunner {
     public private(set) var state: RunnerState = .idle
     @ObservationIgnored public var onStateChange: ((RunnerState) -> Void)?
+    @ObservationIgnored public var onEvent: ((RunEvent) -> Void)?
 
     @ObservationIgnored private let bridge: TextBridging
     @ObservationIgnored private let notifier: UserNotifying
@@ -122,7 +133,10 @@ public final class ActionRunner {
         update(.working(actionID: action.id))
 
         guard let selection = await bridge.captureSelection() else {
-            if !isStale() { notifier.notify(UserMessages.noSelection) }
+            if !isStale() {
+                notifier.notify(UserMessages.noSelection)
+                onEvent?(.failed)
+            }
             return
         }
         if isStale() { return }
@@ -132,6 +146,7 @@ public final class ActionRunner {
             let ok = await confirmer.confirmLongText(count: selection.text.count, returnFocusTo: selection.pid)
             if !ok || isStale() { return }
         }
+        onEvent?(.started)
 
         do {
             if action.provider == .lmStudio {
@@ -183,10 +198,12 @@ public final class ActionRunner {
                     if !isStale() { notifier.notify(UserMessages.savedToHistory) }
                 }
             }
+            if !isStale() { onEvent?(.succeeded) }
         } catch {
             // Cancellation is silent, including errors surfaced by a cancelled subprocess.
             if error is CancellationError || isStale() { return }
             notifier.notify(UserMessages.text(for: error, provider: action.provider))
+            onEvent?(.failed)
         }
     }
 

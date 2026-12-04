@@ -20,6 +20,15 @@ struct GeneralSettingsView: View {
                     }
                 }))
             if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
+            HStack {
+                Toggle("Звуки в начале и в конце работы", isOn: $model.settings.soundsEnabled)
+                Spacer()
+                Button("Прослушать") {
+                    model.sounds.play(.start)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { model.sounds.play(.success) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { model.sounds.play(.failure) }
+                }
+            }
             KeyboardShortcuts.Recorder("Быстрое меню:", name: HotkeyCenter.quickMenu)
             Stepper("Подтверждать тексты длиннее \(model.settings.longTextThreshold) символов",
                     value: $model.settings.longTextThreshold, in: 1_000...200_000, step: 1_000)
@@ -32,6 +41,7 @@ struct GeneralSettingsView: View {
         }
         .formStyle(.grouped)
         .onChange(of: model.settings.longTextThreshold) { _, _ in model.scheduleSettingsSave() }
+        .onChange(of: model.settings.soundsEnabled) { _, _ in model.scheduleSettingsSave() }
         .onDisappear { model.flushPendingEdits() }
         .onAppear { refreshLogin(requested: nil); model.refreshAccessibility() }
     }

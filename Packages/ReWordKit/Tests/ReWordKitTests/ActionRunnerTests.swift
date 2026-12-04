@@ -128,10 +128,12 @@ struct Harness {
     let provider: FakeProvider
     let history = HistoryBox()
     let states = StateBox()
+    let events = EventBox()
     let runner: ActionRunner
 
     @MainActor final class HistoryBox { var entries: [HistoryEntry] = [] }
     @MainActor final class StateBox { var seen: [RunnerState] = [] }
+    @MainActor final class EventBox { var seen: [RunEvent] = [] }
 
     init(threshold: Int = 20_000, text: String = "Привет", bundleID: String? = "com.example.app", provider result: String = "ok") {
         preparer = FakePreparer(log: log)
@@ -147,6 +149,8 @@ struct Harness {
             record: { history.entries.append($0) })
         let states = self.states
         runner.onStateChange = { states.seen.append($0) }
+        let events = self.events
+        runner.onEvent = { events.seen.append($0) }
     }
 
     /// Lets already-runnable work finish without wall-clock waits.
@@ -157,6 +161,59 @@ struct Harness {
 
 private func action(_ provider: ProviderKind = .anthropic, model: String = "m") -> Action {
     Action(name: "Test", instruction: "Fix", provider: provider, model: model)
+}
+
+@Suite @MainActor struct RunEventTests {
+    @Test func successEmitsStartedThenSucceeded() async {
+        let h = Harness()
+        await h.runner.run(action())
+        #expect(h.events.seen == [.started, .succeeded])
+    }
+
+    @Test func savedOrCopiedResultsCountAsSuccess() async {
+        let terminal = Harness(bundleID: "com.apple.Terminal")
+        await terminal.runner.run(action())
+        #expect(terminal.events.seen == [.started, .succeeded])
+
+        let moved = Harness()
+        moved.bridge.focusUnchanged = false
+        await moved.runner.run(action())
+        #expect(moved.events.seen == [.started, .succeeded])
+    }
+
+    @Test func noSelectionEmitsOnlyFailed() async {
+        let h = Harness()
+        h.bridge.selection = nil
+        await h.runner.run(action())
+        #expect(h.events.seen == [.failed])
+    }
+
+    @Test func providerErrorEmitsStartedThenFailed() async {
+        let h = Harness()
+        h.provider.result = .failure(LLMError.unauthorized)
+        await h.runner.run(action())
+        #expect(h.events.seen == [.started, .failed])
+    }
+
+    @Test func declinedLongTextEmitsNothing() async {
+        let h = Harness(threshold: 5, text: "123456")
+        h.confirmer.answer = false
+        await h.runner.run(action())
+        #expect(h.events.seen.isEmpty)
+    }
+
+    @Test func cancelEmitsNoEndEvent() async {
+        let h = Harness()
+        let gate = AsyncGate()
+        h.provider.gate = gate
+        let a = action()
+        h.runner.trigger(a)
+        await gate.waitEntered()
+        h.runner.cancel()
+        gate.open()
+        await h.drain()
+        #expect(h.events.seen == [.started])
+    }
 }
 
 @Suite @MainActor struct ActionRunnerTests {

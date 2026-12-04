@@ -20,6 +20,7 @@ final class AppModel {
     @ObservationIgnored let lmStudio: LMStudioManager
     @ObservationIgnored let secrets: SecretStore
     @ObservationIgnored let notifier: UserNotifier
+    @ObservationIgnored let sounds = SoundPlayer()
     @ObservationIgnored let hotkeys = HotkeyCenter()
     @ObservationIgnored private let quickMenu = QuickMenuPresenter()
 
@@ -100,6 +101,10 @@ final class AppModel {
         runner.onStateChange = { [weak self] state in
             self?.hotkeys.setCancelEnabled(state != .idle)
             if state == .idle { Task { await self?.refreshLMStudioPassively() } }
+        }
+        runner.onEvent = { [weak self] event in
+            guard let self, self.settings.soundsEnabled else { return }
+            self.sounds.play(for: event)
         }
 
         if needsSeedSave { saveActions() }

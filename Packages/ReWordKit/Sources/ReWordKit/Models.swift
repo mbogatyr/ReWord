@@ -66,12 +66,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var longTextThreshold: Int
     public var lmsPath: String
     public var lmIdleMinutes: Int
+    public var soundsEnabled: Bool
 
-    public init(baseURLs: [ProviderKind: URL] = [:], longTextThreshold: Int = 20_000, lmsPath: String = "~/.lmstudio/bin/lms", lmIdleMinutes: Int = 15) {
+    public init(baseURLs: [ProviderKind: URL] = [:], longTextThreshold: Int = 20_000, lmsPath: String = "~/.lmstudio/bin/lms", lmIdleMinutes: Int = 15, soundsEnabled: Bool = true) {
         self.baseURLs = baseURLs
         self.longTextThreshold = longTextThreshold
         self.lmsPath = lmsPath
         self.lmIdleMinutes = lmIdleMinutes
+        self.soundsEnabled = soundsEnabled
     }
 
     /// Lenient: any missing field falls back to its default, so adding a field never invalidates an old settings.json.
@@ -82,6 +84,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         longTextThreshold = try c.decodeIfPresent(Int.self, forKey: .longTextThreshold) ?? d.longTextThreshold
         lmsPath = try c.decodeIfPresent(String.self, forKey: .lmsPath) ?? d.lmsPath
         lmIdleMinutes = try c.decodeIfPresent(Int.self, forKey: .lmIdleMinutes) ?? d.lmIdleMinutes
+        soundsEnabled = try c.decodeIfPresent(Bool.self, forKey: .soundsEnabled) ?? d.soundsEnabled
     }
 
     public func baseURL(for kind: ProviderKind) -> URL? {
