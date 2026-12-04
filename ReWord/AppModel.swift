@@ -18,6 +18,7 @@ final class AppModel {
     @ObservationIgnored let lmStudio: LMStudioManager
     @ObservationIgnored let secrets: SecretStore
     @ObservationIgnored let notifier: UserNotifier
+    @ObservationIgnored let hotkeys = HotkeyCenter()
 
     @ObservationIgnored private let actionsStore: JSONFileStore<[Action]>
     @ObservationIgnored private let settingsStore: JSONFileStore<AppSettings>
@@ -61,9 +62,9 @@ final class AppModel {
         // The closures below capture `self` weakly through a box assigned after init.
         let box = ModelBox()
         runner = ActionRunner(
-            bridge: StubBridge(), // TEMP: replaced in Task 9
+            bridge: AXTextBridge(),
             notifier: notifier,
-            confirmer: StubConfirmer(), // TEMP: replaced in Task 9
+            confirmer: LongTextConfirmer(),
             localModels: lm,
             makeProvider: { kind in
                 let current = box.model?.settings ?? AppSettings()
@@ -74,10 +75,12 @@ final class AppModel {
         box.model = self
 
         runner.onStateChange = { [weak self] state in
+            self?.hotkeys.setCancelEnabled(state != .idle)
             if state == .idle { Task { await self?.refreshLMStudio() } }
         }
 
         if needsSeedSave { saveActions() }
+        syncHotkeys()
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.refreshAccessibility() }
         }
@@ -98,6 +101,30 @@ final class AppModel {
 
     func refreshAccessibility() { accessibilityGranted = AccessibilityPermission.isGranted }
 
+    // MARK: Running
+
+    /// Entry point for hotkeys and menu items: checks Accessibility at the moment the action fires.
+    func perform(_ action: Action) {
+        refreshAccessibility()
+        guard accessibilityGranted else {
+            notifier.notify(UserMessages.accessibilityMissing)
+            return
+        }
+        runner.trigger(action)
+    }
+
+    private func syncHotkeys() {
+        hotkeys.sync(
+            actions: actions,
+            onAction: { [weak self] action in
+                // Run the current version of the action (it may have been edited since sync).
+                guard let self, let current = self.actions.first(where: { $0.id == action.id }) else { return }
+                self.perform(current)
+            },
+            onQuickMenu: {}, // Filled by Task 11 (QuickMenuPresenter).
+            onCancel: { [weak self] in self?.runner.cancel() })
+    }
+
     // MARK: Actions
 
     func saveActions() { persist { try actionsStore.save(actions) } }
@@ -112,11 +139,14 @@ final class AppModel {
     func addAction(_ a: Action) {
         actions.append(a)
         saveActions()
+        syncHotkeys()
     }
 
     func deleteAction(id: UUID) {
         actions.removeAll { $0.id == id }
         saveActions()
+        hotkeys.forget(actionID: id)
+        syncHotkeys()
     }
 
     func duplicateAction(id: UUID) {
@@ -126,6 +156,7 @@ final class AppModel {
         copy.name += " (копия)"
         actions.insert(copy, at: i + 1)
         saveActions()
+        syncHotkeys()
     }
 
     // MARK: History

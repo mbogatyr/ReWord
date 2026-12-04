@@ -12,7 +12,7 @@ struct MenuContent: View {
         }
 
         ForEach(model.actions) { action in
-            Button(action.name) { model.runner.trigger(action) }
+            Button(action.name) { model.perform(action) }
         }
         Divider()
 
