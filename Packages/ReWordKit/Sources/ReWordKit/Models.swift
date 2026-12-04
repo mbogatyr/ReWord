@@ -47,6 +47,18 @@ public struct Action: Codable, Identifiable, Equatable, Sendable {
         self.model = model
         self.temperature = temperature
     }
+
+    /// Lenient: missing or unreadable fields fall back to defaults (a missing id gets a new one),
+    /// so an old or hand-edited actions.json never loses every action.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? "Без названия"
+        instruction = (try? c.decodeIfPresent(String.self, forKey: .instruction)) ?? ""
+        provider = (try? c.decodeIfPresent(ProviderKind.self, forKey: .provider)) ?? .lmStudio
+        model = (try? c.decodeIfPresent(String.self, forKey: .model)) ?? "google/gemma-4-e4b"
+        temperature = (try? c.decodeIfPresent(Double.self, forKey: .temperature)) ?? nil
+    }
 }
 
 public struct AppSettings: Codable, Equatable, Sendable {

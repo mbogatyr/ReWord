@@ -37,16 +37,33 @@ final class AppModel {
         settingsStore = JSONFileStore(url: dir.appendingPathComponent("settings.json"))
         historyStore = JSONFileStore(url: dir.appendingPathComponent("history.json"))
 
-        let loadedSettings = settingsStore.load() ?? AppSettings()
+        // A file that exists but can't be read is moved aside (never overwritten) and defaults are used.
+        let log = self.log
+        var damaged: [String] = []
+        func load<V>(_ store: JSONFileStore<V>) -> V? {
+            switch store.loadOrQuarantine() {
+            case .loaded(let value): return value
+            case .missing: return nil
+            case .quarantined(let copy):
+                log.error("unreadable \(store.url.lastPathComponent, privacy: .public) moved to \(copy.lastPathComponent, privacy: .public)")
+                damaged.append(copy.lastPathComponent)
+                return nil
+            case .failed(let error):
+                log.error("unreadable \(store.url.lastPathComponent, privacy: .public), not moved: \(error.localizedDescription, privacy: .public)")
+                damaged.append(store.url.lastPathComponent)
+                return nil
+            }
+        }
+        let loadedSettings = load(settingsStore) ?? AppSettings()
         settings = loadedSettings
-        history = historyStore.load() ?? HistoryLog()
+        history = load(historyStore) ?? HistoryLog()
         var needsSeedSave = false
-        if let saved = actionsStore.load() {
+        if let saved = load(actionsStore) {
             actions = saved
         } else {
-            let seeded = ActionTemplates.all
-            actions = seeded
-            needsSeedSave = true
+            actions = ActionTemplates.all
+            // Seed only when the file is gone (missing or moved aside), never over one we couldn't move.
+            needsSeedSave = !FileManager.default.fileExists(atPath: actionsStore.url.path)
         }
 
         let secrets = KeychainSecretStore()
@@ -84,6 +101,7 @@ final class AppModel {
         }
 
         if needsSeedSave { saveActions() }
+        if !damaged.isEmpty { notifier.notify(UserMessages.corruptFile(damaged.joined(separator: ", "))) }
         syncHotkeys()
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.refreshAccessibility() }

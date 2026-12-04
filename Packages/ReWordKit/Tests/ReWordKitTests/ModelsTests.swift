@@ -38,3 +38,23 @@ import Foundation
     #expect(s.lmIdleMinutes == 5)
     #expect(s.longTextThreshold == 20_000)
 }
+
+@Test func actionDecodesPartialJSONWithDefaults() throws {
+    let id = UUID()
+    let a = try JSONDecoder().decode(Action.self, from: Data(#"{"id":"\#(id.uuidString)","name":"Мой","instruction":"Do it"}"#.utf8))
+    #expect(a.id == id)
+    #expect(a.name == "Мой")
+    #expect(a.instruction == "Do it")
+    #expect(a.provider == .lmStudio)
+    #expect(a.model == "google/gemma-4-e4b")
+    #expect(a.temperature == nil)
+}
+
+@Test func actionWithoutIDOrUnknownProviderStillDecodes() throws {
+    let list = try JSONDecoder().decode([Action].self, from: Data(#"[{"name":"A","provider":"future"},{}]"#.utf8))
+    #expect(list.count == 2)
+    #expect(list[0].name == "A")
+    #expect(list[0].provider == .lmStudio)
+    #expect(list[1].name == "Без названия")
+    #expect(list[0].id != list[1].id)
+}

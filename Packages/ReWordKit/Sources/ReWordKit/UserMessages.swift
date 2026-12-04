@@ -6,6 +6,10 @@ public enum UserMessages {
     public static let copied = "Результат скопирован в буфер обмена"
     public static let accessibilityMissing = "Нет доступа к Универсальному доступу — выдайте его в меню ReWord"
 
+    public static func corruptFile(_ savedAs: String) -> String {
+        "Файл настроек ReWord повреждён и сохранён как \(savedAs); загружены значения по умолчанию"
+    }
+
     public static func text(for error: Error, provider: ProviderKind) -> String {
         let p = provider.displayName
         if let e = error as? LLMError {
