@@ -26,6 +26,12 @@ struct LMStudioIntegrationTests {
         let http = URLSessionHTTPClient()
         let manager = LMStudioManager(lmsPath: "~/.lmstudio/bin/lms", baseURL: Self.baseURL, idleMinutes: 15,
                                       runner: ProcessCommandRunner(), http: http)
+        let serverWasRunning = await manager.isServerRunning()
+        let modelWasLoaded = serverWasRunning
+            ? ((try? await manager.loadedModels())?.contains { $0.identifier == Self.model || $0.modelKey == Self.model } ?? true)
+            : false
+
+        var testError: Error?
         do {
             try await manager.prepare(model: Self.model, onLoadingStarted: {})
             let loaded = try await manager.loadedModels()
@@ -46,14 +52,18 @@ struct LMStudioIntegrationTests {
             let firstLine = rephrased.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? ""
             #expect(!firstLine.hasSuffix(":"))
         } catch {
-            try? await cleanup(manager)
-            throw error
+            testError = error
         }
-        try await cleanup(manager)
-    }
 
-    private func cleanup(_ manager: LMStudioManager) async throws {
-        for item in try await manager.loadedModels() { try await manager.unload(item.identifier) }
-        try await manager.stopServer()
+        // Cleanup: each step independent; only undo what this test did.
+        if !modelWasLoaded {
+            do { try await manager.unload(Self.model) }
+            catch { Issue.record("cleanup: unload failed: \(error)") }
+        }
+        if !serverWasRunning {
+            do { try await manager.stopServer() }
+            catch { Issue.record("cleanup: server stop failed: \(error)") }
+        }
+        if let testError { throw testError }
     }
 }
