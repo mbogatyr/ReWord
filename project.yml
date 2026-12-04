@@ -1,0 +1,40 @@
+name: ReWord
+options:
+  bundleIdPrefix: com.reword
+  deploymentTarget:
+    macOS: "26.0"
+packages:
+  KeyboardShortcuts:
+    url: https://github.com/sindresorhus/KeyboardShortcuts
+    from: 1.10.0
+  ReWordKit:
+    path: Packages/ReWordKit
+targets:
+  ReWord:
+    type: application
+    platform: macOS
+    sources: [ReWord]
+    dependencies:
+      - package: KeyboardShortcuts
+      - package: ReWordKit
+    info:
+      path: ReWord/Info.plist
+      properties:
+        LSUIElement: true
+        CFBundleDisplayName: ReWord
+        CFBundleShortVersionString: "0.1"
+        CFBundleVersion: "1"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.reword.app
+        MACOSX_DEPLOYMENT_TARGET: "26.0"
+        SWIFT_VERSION: "6.0"
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        GENERATE_INFOPLIST_FILE: NO
+        # Default: ad-hoc signing (Accessibility grant must be redone after each rebuild).
+        # For a stable identity: export DEVELOPMENT_TEAM=<team id> and
+        # CODE_SIGN_IDENTITY="Apple Development" CODE_SIGN_STYLE=Automatic before building.
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: "${DEVELOPMENT_TEAM}"

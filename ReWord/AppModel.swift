@@ -1,0 +1,175 @@
+import AppKit
+import Foundation
+import Observation
+import ReWordKit
+
+@MainActor @Observable
+final class AppModel {
+    var actions: [Action]
+    var settings: AppSettings
+    var history: HistoryLog
+    var lmServerRunning = false
+    var lmDownloaded: [LMModel] = []
+    var lmLoaded: [LMLoadedModel] = []
+
+    @ObservationIgnored let runner: ActionRunner
+    @ObservationIgnored let lmStudio: LMStudioManager
+    @ObservationIgnored let secrets: SecretStore
+    @ObservationIgnored let notifier: UserNotifier
+
+    @ObservationIgnored private let actionsStore: JSONFileStore<[Action]>
+    @ObservationIgnored private let settingsStore: JSONFileStore<AppSettings>
+    @ObservationIgnored private let historyStore: JSONFileStore<HistoryLog>
+    @ObservationIgnored private var pollTask: Task<Void, Never>?
+
+    init() {
+        let dir = AppPaths.supportDirectory
+        actionsStore = JSONFileStore(url: dir.appendingPathComponent("actions.json"))
+        settingsStore = JSONFileStore(url: dir.appendingPathComponent("settings.json"))
+        historyStore = JSONFileStore(url: dir.appendingPathComponent("history.json"))
+
+        let loadedSettings = settingsStore.load() ?? AppSettings()
+        settings = loadedSettings
+        history = historyStore.load() ?? HistoryLog()
+        if let saved = actionsStore.load() {
+            actions = saved
+        } else {
+            let seeded = ActionTemplates.all
+            actions = seeded
+            try? actionsStore.save(seeded)
+        }
+
+        let secrets = KeychainSecretStore()
+        self.secrets = secrets
+        let http = URLSessionHTTPClient()
+        let notifier = UserNotifier()
+        self.notifier = notifier
+
+        let lm = LMStudioManager(
+            lmsPath: loadedSettings.lmsPath,
+            baseURL: loadedSettings.baseURL(for: .lmStudio) ?? ProviderKind.lmStudio.defaultBaseURL!,
+            idleMinutes: loadedSettings.lmIdleMinutes,
+            runner: ProcessCommandRunner(),
+            http: http)
+        lmStudio = lm
+
+        // The closures below capture `self` weakly through a box assigned after init.
+        let box = ModelBox()
+        runner = ActionRunner(
+            bridge: StubBridge(), // TEMP: replaced in Task 9
+            notifier: notifier,
+            confirmer: StubConfirmer(), // TEMP: replaced in Task 9
+            localModels: lm,
+            makeProvider: { kind in
+                let current = box.model?.settings ?? AppSettings()
+                return try ProviderFactory(settings: current, secrets: secrets, http: http).make(kind)
+            },
+            settings: { box.model?.settings ?? AppSettings() },
+            record: { entry in box.model?.record(entry) })
+        box.model = self
+
+        runner.onStateChange = { [weak self] state in
+            if state == .idle { Task { await self?.refreshLMStudio() } }
+        }
+
+        Task { await refreshLMStudio() }
+        startPolling()
+    }
+
+    // MARK: Actions
+
+    func saveActions() { try? actionsStore.save(actions) }
+
+    func saveSettings() {
+        try? settingsStore.save(settings)
+        let s = settings
+        let lm = lmStudio
+        Task { await lm.update(lmsPath: s.lmsPath, idleMinutes: s.lmIdleMinutes) }
+    }
+
+    func addAction(_ a: Action) {
+        actions.append(a)
+        saveActions()
+    }
+
+    func deleteAction(id: UUID) {
+        actions.removeAll { $0.id == id }
+        saveActions()
+    }
+
+    func duplicateAction(id: UUID) {
+        guard let i = actions.firstIndex(where: { $0.id == id }) else { return }
+        var copy = actions[i]
+        copy.id = UUID()
+        copy.name += " (копия)"
+        actions.insert(copy, at: i + 1)
+        saveActions()
+    }
+
+    // MARK: History
+
+    func record(_ e: HistoryEntry) {
+        history.append(e)
+        try? historyStore.save(history)
+    }
+
+    func clearHistory() {
+        history = HistoryLog()
+        try? historyStore.save(history)
+    }
+
+    // MARK: LM Studio
+
+    /// Full refresh: server status, downloaded and loaded models.
+    func refreshLMStudio() async {
+        let running = await lmStudio.isServerRunning()
+        lmServerRunning = running
+        if let d = try? await lmStudio.downloadedModels() { lmDownloaded = d }
+        if let l = try? await lmStudio.loadedModels() { lmLoaded = l }
+    }
+
+    private func pollLoaded() async {
+        lmServerRunning = await lmStudio.isServerRunning()
+        if let l = try? await lmStudio.loadedModels() { lmLoaded = l }
+    }
+
+    private func startPolling() {
+        guard pollTask == nil else { return }
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                await self?.pollLoaded()
+            }
+        }
+    }
+
+    func toggleModel(_ model: LMModel) {
+        runLM { lm in
+            if let loaded = self.lmLoaded.first(where: { $0.modelKey == model.modelKey }) {
+                try await lm.unload(loaded.identifier)
+            } else {
+                try await lm.load(model.modelKey, auto: false)
+            }
+        }
+    }
+
+    func toggleServer() {
+        let running = lmServerRunning
+        runLM { lm in
+            if running { try await lm.stopServer() } else { try await lm.startServer() }
+        }
+    }
+
+    private func runLM(_ op: @escaping @MainActor (LMStudioManager) async throws -> Void) {
+        Task {
+            do { try await op(lmStudio) }
+            catch { notifier.notify(UserMessages.text(for: error, provider: .lmStudio)) }
+            await refreshLMStudio()
+        }
+    }
+}
+
+@MainActor
+private final class ModelBox {
+    weak var model: AppModel?
+}

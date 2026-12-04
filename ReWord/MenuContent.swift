@@ -1,0 +1,64 @@
+import SwiftUI
+import ReWordKit
+
+struct MenuContent: View {
+    let model: AppModel
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        if !AccessibilityPermission.isGranted {
+            Button("⚠︎ Выдать доступ…") { AccessibilityPermission.openSettings() }
+            Divider()
+        }
+
+        ForEach(model.actions) { action in
+            Button(action.name) { model.runner.trigger(action) }
+        }
+        Divider()
+
+        Menu("История") {
+            if model.history.entries.isEmpty {
+                Text("Пусто")
+            } else {
+                ForEach(model.history.entries) { entry in
+                    Menu(title(for: entry)) {
+                        Button("Скопировать результат") { copy(entry.result) }
+                        Button("Скопировать оригинал") { copy(entry.original) }
+                    }
+                }
+                Divider()
+                Button("Очистить историю") { model.clearHistory() }
+            }
+        }
+
+        Menu("LM Studio") {
+            Text("Сервер: \(model.lmServerRunning ? "работает" : "остановлен")")
+            Button(model.lmServerRunning ? "Остановить сервер" : "Запустить сервер") { model.toggleServer() }
+            Divider()
+            ForEach(model.lmDownloaded, id: \.modelKey) { m in
+                let loaded = model.lmLoaded.contains { $0.modelKey == m.modelKey }
+                Toggle(m.displayName, isOn: Binding(get: { loaded }, set: { _ in model.toggleModel(m) }))
+            }
+            Divider()
+            Button("Обновить") { Task { await model.refreshLMStudio() } }
+        }
+        Divider()
+
+        Button("Настройки…") {
+            NSApp.activate()
+            openSettings()
+        }
+        Button("Выйти из ReWord") { NSApplication.shared.terminate(nil) }
+    }
+
+    private func title(for e: HistoryEntry) -> String {
+        let time = e.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        let snippet = String(e.original.prefix(30)).replacingOccurrences(of: "\n", with: " ")
+        return "\(time) · \(e.actionName) · \(snippet)"
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}
