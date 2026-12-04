@@ -1,0 +1,61 @@
+import Foundation
+
+public struct CompletionRequest: Sendable, Equatable {
+    public var system: String
+    public var user: String
+    public var model: String
+    public var temperature: Double?
+
+    public init(system: String, user: String, model: String, temperature: Double? = nil) {
+        self.system = system
+        self.user = user
+        self.model = model
+        self.temperature = temperature
+    }
+}
+
+public protocol LLMProvider: Sendable {
+    func complete(_ request: CompletionRequest) async throws -> String
+    func listModels() async throws -> [String]
+}
+
+public enum LLMError: Error, Equatable {
+    case missingAPIKey
+    case missingBaseURL
+    case unauthorized
+    case rateLimited
+    case http(status: Int, message: String)
+    case timeout
+    case network(String)
+    case emptyResponse
+    case decoding
+}
+
+/// nil for 2xx; otherwise the mapped error.
+func mapHTTPStatus(_ status: Int, body: Data) -> LLMError? {
+    if (200..<300).contains(status) { return nil }
+    if status == 401 || status == 403 { return .unauthorized }
+    if status == 429 { return .rateLimited }
+    if let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+       let err = obj["error"] as? [String: Any],
+       let message = err["message"] as? String, !message.isEmpty {
+        return .http(status: status, message: message)
+    }
+    let text = String(decoding: body, as: UTF8.self)
+    return .http(status: status, message: String(text.prefix(200)))
+}
+
+/// Maps a transport-level error. Cancellation (CancellationError or URLError.cancelled)
+/// is rethrown as CancellationError so a user cancel never becomes an error notification.
+func mapTransportError(_ error: Error) throws -> LLMError {
+    if let llm = error as? LLMError { return llm }
+    if error is CancellationError { throw CancellationError() }
+    if let url = error as? URLError {
+        switch url.code {
+        case .cancelled: throw CancellationError()
+        case .timedOut: return .timeout
+        default: return .network(url.localizedDescription)
+        }
+    }
+    return .network(error.localizedDescription)
+}
