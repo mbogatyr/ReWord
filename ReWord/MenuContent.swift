@@ -6,7 +6,7 @@ struct MenuContent: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        if !AccessibilityPermission.isGranted {
+        if !model.accessibilityGranted {
             Button("⚠︎ Выдать доступ…") { AccessibilityPermission.openSettings() }
             Divider()
         }
@@ -53,7 +53,7 @@ struct MenuContent: View {
 
     private func title(for e: HistoryEntry) -> String {
         let time = e.date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-        let snippet = String(e.original.prefix(30)).replacingOccurrences(of: "\n", with: " ")
+        let snippet = String(e.original.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(30))
         return "\(time) · \(e.actionName) · \(snippet)"
     }
 

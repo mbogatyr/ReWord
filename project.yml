@@ -24,6 +24,9 @@ targets:
         CFBundleDisplayName: ReWord
         CFBundleShortVersionString: "0.1"
         CFBundleVersion: "1"
+    configFiles:
+      Debug: Config/Signing.xcconfig
+      Release: Config/Signing.xcconfig
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.reword.app
@@ -32,9 +35,3 @@ targets:
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: NO
         GENERATE_INFOPLIST_FILE: NO
-        # Default: ad-hoc signing (Accessibility grant must be redone after each rebuild).
-        # For a stable identity: export DEVELOPMENT_TEAM=<team id> and
-        # CODE_SIGN_IDENTITY="Apple Development" CODE_SIGN_STYLE=Automatic before building.
-        CODE_SIGN_STYLE: Manual
-        CODE_SIGN_IDENTITY: "-"
-        DEVELOPMENT_TEAM: "${DEVELOPMENT_TEAM}"

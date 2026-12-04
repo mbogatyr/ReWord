@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import os
 import ReWordKit
 
 @MainActor @Observable
@@ -11,6 +12,7 @@ final class AppModel {
     var lmServerRunning = false
     var lmDownloaded: [LMModel] = []
     var lmLoaded: [LMLoadedModel] = []
+    var accessibilityGranted = AccessibilityPermission.isGranted
 
     @ObservationIgnored let runner: ActionRunner
     @ObservationIgnored let lmStudio: LMStudioManager
@@ -20,6 +22,8 @@ final class AppModel {
     @ObservationIgnored private let actionsStore: JSONFileStore<[Action]>
     @ObservationIgnored private let settingsStore: JSONFileStore<AppSettings>
     @ObservationIgnored private let historyStore: JSONFileStore<HistoryLog>
+    @ObservationIgnored private var saveErrorNotified = false
+    @ObservationIgnored private let log = Logger(subsystem: "com.reword.app", category: "persistence")
     @ObservationIgnored private var pollTask: Task<Void, Never>?
 
     init() {
@@ -31,12 +35,13 @@ final class AppModel {
         let loadedSettings = settingsStore.load() ?? AppSettings()
         settings = loadedSettings
         history = historyStore.load() ?? HistoryLog()
+        var needsSeedSave = false
         if let saved = actionsStore.load() {
             actions = saved
         } else {
             let seeded = ActionTemplates.all
             actions = seeded
-            try? actionsStore.save(seeded)
+            needsSeedSave = true
         }
 
         let secrets = KeychainSecretStore()
@@ -72,16 +77,33 @@ final class AppModel {
             if state == .idle { Task { await self?.refreshLMStudio() } }
         }
 
+        if needsSeedSave { saveActions() }
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.refreshAccessibility() }
+        }
         Task { await refreshLMStudio() }
         startPolling()
     }
 
+    /// Logs a persistence failure and tells the user once per session.
+    private func persist(_ op: () throws -> Void) {
+        do { try op() } catch {
+            log.error("save failed: \(error.localizedDescription, privacy: .public)")
+            if !saveErrorNotified {
+                saveErrorNotified = true
+                notifier.notify("Не удалось сохранить настройки ReWord: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    func refreshAccessibility() { accessibilityGranted = AccessibilityPermission.isGranted }
+
     // MARK: Actions
 
-    func saveActions() { try? actionsStore.save(actions) }
+    func saveActions() { persist { try actionsStore.save(actions) } }
 
     func saveSettings() {
-        try? settingsStore.save(settings)
+        persist { try settingsStore.save(settings) }
         let s = settings
         let lm = lmStudio
         Task { await lm.update(lmsPath: s.lmsPath, idleMinutes: s.lmIdleMinutes) }
@@ -110,12 +132,12 @@ final class AppModel {
 
     func record(_ e: HistoryEntry) {
         history.append(e)
-        try? historyStore.save(history)
+        persist { try historyStore.save(history) }
     }
 
     func clearHistory() {
         history = HistoryLog()
-        try? historyStore.save(history)
+        persist { try historyStore.save(history) }
     }
 
     // MARK: LM Studio
@@ -129,6 +151,7 @@ final class AppModel {
     }
 
     private func pollLoaded() async {
+        refreshAccessibility()
         lmServerRunning = await lmStudio.isServerRunning()
         if let l = try? await lmStudio.loadedModels() { lmLoaded = l }
     }
