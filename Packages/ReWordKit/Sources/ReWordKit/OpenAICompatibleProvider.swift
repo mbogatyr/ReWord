@@ -27,7 +27,7 @@ public struct OpenAICompatibleProvider: LLMProvider {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: payload)
 
-        let data = try await perform(req)
+        let data = try await http.perform(req)
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = obj["choices"] as? [[String: Any]],
               let first = choices.first,
@@ -40,7 +40,7 @@ public struct OpenAICompatibleProvider: LLMProvider {
     }
 
     public func listModels() async throws -> [String] {
-        let data = try await perform(makeRequest(path: "models", method: "GET"))
+        let data = try await http.perform(makeRequest(path: "models", method: "GET"))
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = obj["data"] as? [[String: Any]]
         else { throw LLMError.decoding }
@@ -55,17 +55,5 @@ public struct OpenAICompatibleProvider: LLMProvider {
             req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         }
         return req
-    }
-
-    private func perform(_ req: URLRequest) async throws -> Data {
-        let data: Data
-        let response: HTTPURLResponse
-        do {
-            (data, response) = try await http.send(req)
-        } catch {
-            throw try mapTransportError(error)
-        }
-        if let err = mapHTTPStatus(response.statusCode, body: data) { throw err }
-        return data
     }
 }

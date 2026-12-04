@@ -36,10 +36,14 @@ func mapHTTPStatus(_ status: Int, body: Data) -> LLMError? {
     if (200..<300).contains(status) { return nil }
     if status == 401 || status == 403 { return .unauthorized }
     if status == 429 { return .rateLimited }
-    if let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-       let err = obj["error"] as? [String: Any],
-       let message = err["message"] as? String, !message.isEmpty {
-        return .http(status: status, message: message)
+    if let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
+        if let err = obj["error"] as? [String: Any],
+           let message = err["message"] as? String, !message.isEmpty {
+            return .http(status: status, message: message)
+        }
+        if let message = obj["error"] as? String, !message.isEmpty {
+            return .http(status: status, message: message)
+        }
     }
     let text = String(decoding: body, as: UTF8.self)
     return .http(status: status, message: String(text.prefix(200)))
@@ -58,4 +62,20 @@ func mapTransportError(_ error: Error) throws -> LLMError {
         }
     }
     return .network(error.localizedDescription)
+}
+
+extension HTTPClient {
+    /// Sends the request and returns the body of a 2xx reply. Transport errors and non-2xx
+    /// statuses are mapped to `LLMError`; cancellation surfaces as `CancellationError`.
+    func perform(_ req: URLRequest) async throws -> Data {
+        let data: Data
+        let response: HTTPURLResponse
+        do {
+            (data, response) = try await send(req)
+        } catch {
+            throw try mapTransportError(error)
+        }
+        if let err = mapHTTPStatus(response.statusCode, body: data) { throw err }
+        return data
+    }
 }

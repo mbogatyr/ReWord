@@ -1,0 +1,58 @@
+import Foundation
+
+public struct AnthropicProvider: LLMProvider {
+    let baseURL: URL
+    let apiKey: String
+    let timeout: TimeInterval
+    let http: HTTPClient
+
+    public init(baseURL: URL, apiKey: String, timeout: TimeInterval, http: HTTPClient) {
+        self.baseURL = baseURL
+        self.apiKey = apiKey
+        self.timeout = timeout
+        self.http = http
+    }
+
+    public func complete(_ request: CompletionRequest) async throws -> String {
+        var payload: [String: Any] = [
+            "model": request.model,
+            "max_tokens": 8192,
+            "system": request.system,
+            "messages": [["role": "user", "content": request.user]],
+        ]
+        if let t = request.temperature { payload["temperature"] = t }
+
+        var req = makeRequest(path: "messages", method: "POST")
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+
+        let data = try await http.perform(req)
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let content = obj["content"] as? [[String: Any]]
+        else { throw LLMError.decoding }
+        let text = content
+            .filter { $0["type"] as? String == "text" }
+            .compactMap { $0["text"] as? String }
+            .joined()
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { throw LLMError.emptyResponse }
+        return text
+    }
+
+    public func listModels() async throws -> [String] {
+        let data = try await http.perform(makeRequest(path: "models", method: "GET"))
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = obj["data"] as? [[String: Any]]
+        else { throw LLMError.decoding }
+        return items.compactMap { $0["id"] as? String }.sorted()
+    }
+
+    private func makeRequest(path: String, method: String) -> URLRequest {
+        var req = URLRequest(url: baseURL.appendingPathComponent(path))
+        req.httpMethod = method
+        req.timeoutInterval = timeout
+        req.setValue(apiKey, forHTTPHeaderField: "x-api-key")
+        req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        return req
+    }
+}
