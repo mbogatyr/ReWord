@@ -13,11 +13,20 @@ public struct CommandResult: Sendable, Equatable {
 }
 
 public protocol CommandRunner: Sendable {
-    func run(_ executable: URL, _ arguments: [String]) async throws -> CommandResult
+    /// `timeout == nil` means no limit. On expiry the process is terminated and
+    /// `LMStudioError.commandFailed` is thrown.
+    func run(_ executable: URL, _ arguments: [String], timeout: Duration?) async throws -> CommandResult
 }
 
-/// Runs a real process off the main thread. Pipes are drained concurrently (no pipe-buffer
-/// deadlock) and task cancellation terminates the process.
+extension CommandRunner {
+    public func run(_ executable: URL, _ arguments: [String]) async throws -> CommandResult {
+        try await run(executable, arguments, timeout: nil)
+    }
+}
+
+/// Runs a real process off the main thread. Output is collected by poll-based reader threads
+/// so a background daemon that inherited the pipes cannot block the call after the process
+/// itself exits. Task cancellation and the optional timeout terminate the process.
 public struct ProcessCommandRunner: CommandRunner {
     public init() {}
 
@@ -25,10 +34,20 @@ public struct ProcessCommandRunner: CommandRunner {
         let process = Process()
         private let lock = NSLock()
         private var cancelled = false
+        private var timedOutFlag = false
+
+        var timedOut: Bool { lock.withLock { timedOutFlag } }
 
         func cancel() {
             lock.withLock {
                 cancelled = true
+                if process.isRunning { process.terminate() }
+            }
+        }
+
+        func expire() {
+            lock.withLock {
+                timedOutFlag = true
                 if process.isRunning { process.terminate() }
             }
         }
@@ -43,7 +62,35 @@ public struct ProcessCommandRunner: CommandRunner {
         }
     }
 
-    public func run(_ executable: URL, _ arguments: [String]) async throws -> CommandResult {
+    private final class Collector: @unchecked Sendable {
+        private let lock = NSLock()
+        private var buffer = Data()
+        private var stopped = false
+
+        var data: Data { lock.withLock { buffer } }
+        func stop() { lock.withLock { stopped = true } }
+        private var shouldStop: Bool { lock.withLock { stopped } }
+
+        func readLoop(fd: Int32) {
+            var chunk = [UInt8](repeating: 0, count: 64 * 1024)
+            while !shouldStop {
+                var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+                let rc = poll(&pfd, 1, 50)
+                if rc < 0 { if errno == EINTR { continue } else { return } }
+                if rc == 0 { continue }
+                let n = read(fd, &chunk, chunk.count)
+                if n > 0 {
+                    lock.withLock { buffer.append(contentsOf: chunk[0..<n]) }
+                } else if n == 0 {
+                    return
+                } else if errno != EINTR && errno != EAGAIN {
+                    return
+                }
+            }
+        }
+    }
+
+    public func run(_ executable: URL, _ arguments: [String], timeout: Duration?) async throws -> CommandResult {
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
             throw LMStudioError.cliNotFound(executable.path)
         }
@@ -68,21 +115,38 @@ public struct ProcessCommandRunner: CommandRunner {
                         cont.resume(throwing: error)
                         return
                     }
-                    final class Collected: @unchecked Sendable { var data = Data() }
-                    let errBuf = Collected()
-                    let group = DispatchGroup()
-                    group.enter()
-                    DispatchQueue.global(qos: .userInitiated).async {
-                        errBuf.data = errPipe.fileHandleForReading.readDataToEndOfFile()
-                        group.leave()
+                    if let timeout {
+                        let seconds = Double(timeout.components.seconds)
+                            + Double(timeout.components.attoseconds) / 1e18
+                        DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { box.expire() }
                     }
-                    let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
-                    group.wait()
+                    let out = Collector()
+                    let err = Collector()
+                    let group = DispatchGroup()
+                    for (collector, pipe) in [(out, outPipe), (err, errPipe)] {
+                        group.enter()
+                        let fd = pipe.fileHandleForReading.fileDescriptor
+                        Thread.detachNewThread {
+                            collector.readLoop(fd: fd)
+                            group.leave()
+                        }
+                    }
                     box.process.waitUntilExit()
+                    // Give readers a moment to drain; a daemon holding the pipes must not block us.
+                    if group.wait(timeout: .now() + 0.3) == .timedOut {
+                        out.stop()
+                        err.stop()
+                        group.wait()
+                    }
+                    if box.timedOut {
+                        cont.resume(throwing: LMStudioError.commandFailed(
+                            "Команда не завершилась за \(Int(timeout.map { $0.components.seconds } ?? 0)) с"))
+                        return
+                    }
                     cont.resume(returning: CommandResult(
                         status: box.process.terminationStatus,
-                        stdout: String(decoding: outData, as: UTF8.self),
-                        stderr: String(decoding: errBuf.data, as: UTF8.self)))
+                        stdout: String(decoding: out.data, as: UTF8.self),
+                        stderr: String(decoding: err.data, as: UTF8.self)))
                 }
             }
         } onCancel: {

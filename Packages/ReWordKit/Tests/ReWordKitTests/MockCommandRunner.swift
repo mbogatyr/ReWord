@@ -7,18 +7,21 @@ final class MockCommandRunner: CommandRunner, @unchecked Sendable {
     private let lock = NSLock()
     private var responses: [[String]: [CommandResult]] = [:]
     private var recorded: [[String]] = []
+    private var recordedTimeouts: [Duration?] = []
 
     init(_ responses: [[String]: [CommandResult]] = [:]) { self.responses = responses }
 
     var calls: [[String]] { lock.withLock { recorded } }
+    var timeouts: [Duration?] { lock.withLock { recordedTimeouts } }
 
     func set(_ prefix: [String], _ results: CommandResult...) {
         lock.withLock { responses[prefix] = results }
     }
 
-    func run(_ executable: URL, _ arguments: [String]) async throws -> CommandResult {
+    func run(_ executable: URL, _ arguments: [String], timeout: Duration?) async throws -> CommandResult {
         lock.withLock {
             recorded.append(arguments)
+            recordedTimeouts.append(timeout)
             let key = responses.keys
                 .filter { arguments.starts(with: $0) }
                 .max { $0.count < $1.count }

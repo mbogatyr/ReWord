@@ -76,9 +76,15 @@ public actor LMStudioManager: LocalModelPreparing {
     }
 
     public func startServer() async throws {
-        let result = try await runner.run(executable, ["server", "start"])
+        let result: CommandResult
+        do {
+            result = try await runner.run(executable, ["server", "start"], timeout: .seconds(20))
+        } catch LMStudioError.commandFailed(let details) {
+            throw LMStudioError.serverStartFailed(details)
+        }
+        let details = Self.firstNonEmpty(result.stderr, result.stdout) ?? "сервер не ответил за 15 с"
         guard result.status == 0 else {
-            throw LMStudioError.serverStartFailed(result.stderr)
+            throw LMStudioError.serverStartFailed(details)
         }
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: startTimeout)
@@ -87,11 +93,15 @@ public actor LMStudioManager: LocalModelPreparing {
             if clock.now >= deadline { break }
             try await Task.sleep(for: pollInterval)
         }
-        throw LMStudioError.serverStartFailed(result.stderr)
+        throw LMStudioError.serverStartFailed(details)
+    }
+
+    private static func firstNonEmpty(_ values: String...) -> String? {
+        values.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
     public func stopServer() async throws {
-        let result = try await runner.run(executable, ["server", "stop"])
+        let result = try await runner.run(executable, ["server", "stop"], timeout: .seconds(10))
         guard result.status == 0 else { throw LMStudioError.commandFailed(result.stderr) }
     }
 
@@ -109,7 +119,7 @@ public actor LMStudioManager: LocalModelPreparing {
     }
 
     public func downloadedModels() async throws -> [LMModel] {
-        let result = try await runner.run(executable, ["ls", "--json"])
+        let result = try await runner.run(executable, ["ls", "--json"], timeout: .seconds(10))
         guard result.status == 0 else { throw LMStudioError.commandFailed(result.stderr) }
         do {
             let entries = try JSONDecoder().decode([LSEntry].self, from: Data(result.stdout.utf8))
@@ -121,7 +131,7 @@ public actor LMStudioManager: LocalModelPreparing {
     }
 
     public func loadedModels() async throws -> [LMLoadedModel] {
-        let result = try await runner.run(executable, ["ps", "--json"])
+        let result = try await runner.run(executable, ["ps", "--json"], timeout: .seconds(10))
         guard result.status == 0 else { throw LMStudioError.commandFailed(result.stderr) }
         do {
             let entries = try JSONDecoder().decode([PSEntry].self, from: Data(result.stdout.utf8))
@@ -134,7 +144,7 @@ public actor LMStudioManager: LocalModelPreparing {
     public func load(_ modelKey: String, auto: Bool) async throws {
         var args = ["load", modelKey, "--identifier", modelKey, "-y"]
         if auto { args += ["--ttl", String(idleMinutes * 60)] }
-        let result = try await runner.run(executable, args)
+        let result = try await runner.run(executable, args, timeout: nil)
         guard result.status == 0 else {
             throw LMStudioError.loadFailed(model: modelKey, details: result.stderr)
         }
@@ -142,7 +152,7 @@ public actor LMStudioManager: LocalModelPreparing {
     }
 
     public func unload(_ identifier: String) async throws {
-        let result = try await runner.run(executable, ["unload", identifier])
+        let result = try await runner.run(executable, ["unload", identifier], timeout: .seconds(10))
         guard result.status == 0 else { throw LMStudioError.commandFailed(result.stderr) }
         ownedIdentifiers.remove(identifier)
     }
@@ -160,6 +170,7 @@ public actor LMStudioManager: LocalModelPreparing {
             throw LMStudioError.modelNotDownloaded(model)
         }
 
+        ownedIdentifiers.formIntersection(loaded.map(\.identifier))
         for item in loaded where ownedIdentifiers.contains(item.identifier) {
             try await unload(item.identifier)
         }

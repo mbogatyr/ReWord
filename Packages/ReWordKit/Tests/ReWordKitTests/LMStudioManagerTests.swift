@@ -186,3 +186,56 @@ private final class Flag: @unchecked Sendable {
     _ = try? await task.value
     #expect(ContinuousClock.now - start < .seconds(10))
 }
+
+@Test func processRunnerIgnoresDaemonHoldingPipes() async throws {
+    let start = ContinuousClock.now
+    let r = try await ProcessCommandRunner().run(URL(fileURLWithPath: "/bin/sh"),
+                                                 ["-c", "sleep 30 & echo hi"])
+    #expect(r.stdout == "hi\n")
+    #expect(ContinuousClock.now - start < .seconds(5))
+}
+
+@Test func processRunnerTimeoutTerminates() async {
+    let start = ContinuousClock.now
+    await #expect(throws: LMStudioError.self) {
+        _ = try await ProcessCommandRunner().run(URL(fileURLWithPath: "/bin/sleep"), ["30"],
+                                                 timeout: .milliseconds(200))
+    }
+    #expect(ContinuousClock.now - start < .seconds(5))
+}
+
+@Test func timeoutsArePassedToRunner() async throws {
+    let runner = MockCommandRunner()
+    runner.set(["ls"], CommandResult(status: 0, stdout: "[]"))
+    let m = manager(runner, ok())
+    _ = try await m.downloadedModels()
+    try await m.load("x", auto: true)
+    try await m.startServer()
+    #expect(runner.timeouts == [.seconds(10), nil, .seconds(20)])
+}
+
+@Test func startServerDetailsFallBack() async {
+    let r1 = MockCommandRunner([["server", "start"]: [CommandResult(status: 1, stdout: "from stdout", stderr: "")]])
+    await #expect(throws: LMStudioError.serverStartFailed("from stdout")) {
+        try await manager(r1, MockHTTPClient()).startServer()
+    }
+    let r2 = MockCommandRunner([["server", "start"]: [CommandResult(status: 0)]])
+    await #expect(throws: LMStudioError.serverStartFailed("сервер не ответил за 15 с")) {
+        try await manager(r2, MockHTTPClient(error: URLError(.cannotConnectToHost))).startServer()
+    }
+}
+
+@Test func prepareDropsStaleOwnership() async throws {
+    let runner = MockCommandRunner()
+    runner.set(["ls"], CommandResult(status: 0, stdout: try fixture("lms-ls")))
+    // 1st prepare: nothing loaded -> owns 12b. TTL expires; user then loads 12b by hand.
+    runner.set(["ps"], ps([]), ps([]), ps([("google/gemma-4-12b", "google/gemma-4-12b")]))
+    let http = MockHTTPClient(replies: [.response(status: 200, body: Data()), .response(status: 200, body: Data()), .response(status: 200, body: Data())])
+    let m = manager(runner, http)
+    try await m.prepare(model: "google/gemma-4-12b") {}
+    // second prepare sees empty ps (expired) -> prunes ownership
+    try await m.prepare(model: "google/gemma-4-e4b") {}
+    let before = runner.calls.count
+    try await m.prepare(model: "google/gemma-4-e4b") {} // ps now shows 12b only (user's); e4b not loaded
+    #expect(!runner.calls[before...].contains { $0.first == "unload" })
+}
