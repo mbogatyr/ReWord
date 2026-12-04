@@ -166,8 +166,10 @@ public final class ActionRunner {
                 record(entry(.savedOnly))
                 notifier.notify(UserMessages.savedToHistory)
             } else {
-                try await bridge.replaceSelection(with: result, in: selection)
-                if isStale() { return }
+                // Committed to pasting: cancellation must not interrupt it (the bridge restores
+                // the user's clipboard afterwards). An unstructured Task does not inherit cancellation.
+                let paste = Task { try await bridge.replaceSelection(with: result, in: selection) }
+                try await paste.value
                 record(entry(.replaced))
             }
         } catch {

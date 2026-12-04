@@ -2,6 +2,48 @@ import Foundation
 import Testing
 @testable import ReWordKit
 
+/// Suspends callers until `open()`; deliberately ignores Task cancellation.
+final class AsyncGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isOpen = false
+    private var entered = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    var hasEntered: Bool { lock.withLock { entered } }
+
+    func pass() async {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            let resume: Bool = lock.withLock {
+                entered = true
+                if isOpen { return true }
+                waiters.append(c)
+                return false
+            }
+            if resume { c.resume() }
+        }
+    }
+
+    func open() {
+        let ws: [CheckedContinuation<Void, Never>] = lock.withLock {
+            isOpen = true
+            defer { waiters = [] }
+            return waiters
+        }
+        ws.forEach { $0.resume() }
+    }
+
+    func waitEntered() async {
+        while !hasEntered { await Task.yield() }
+    }
+}
+
+final class EventLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _events: [String] = []
+    var events: [String] { lock.withLock { _events } }
+    func add(_ e: String) { lock.withLock { _events.append(e) } }
+}
+
 @MainActor
 final class FakeBridge: TextBridging {
     var selection: CapturedSelection?
@@ -9,10 +51,13 @@ final class FakeBridge: TextBridging {
     var replaced: [String] = []
     var copied: [String] = []
     var replaceError: Error?
+    var replaceGate: AsyncGate?
 
     func captureSelection() async -> CapturedSelection? { selection }
     func isFocusUnchanged(since: CapturedSelection) -> Bool { focusUnchanged }
     func replaceSelection(with text: String, in selection: CapturedSelection) async throws {
+        if let replaceGate { await replaceGate.pass() }
+        try Task.checkCancellation()  // like the real bridge, whose clipboard delay is cancellable
         if let replaceError { throw replaceError }
         replaced.append(text)
     }
@@ -37,13 +82,17 @@ final class FakePreparer: LocalModelPreparing, @unchecked Sendable {
     private var _models: [String] = []
     var models: [String] { lock.withLock { _models } }
     var error: Error?
-    var delay: Duration?
+    var gate: AsyncGate?
     var announceLoading = false
+    let log: EventLog
+
+    init(log: EventLog) { self.log = log }
 
     func prepare(model: String, onLoadingStarted: @escaping @Sendable () async -> Void) async throws {
+        log.add("prepare")
         lock.withLock { _models.append(model) }
         if announceLoading { await onLoadingStarted() }
-        if let delay { try await Task.sleep(for: delay) }
+        if let gate { await gate.pass() }  // ignores cancellation, like the lms subprocess runner
         if let error { throw error }
     }
 }
@@ -53,11 +102,15 @@ final class FakeProvider: LLMProvider, @unchecked Sendable {
     private var _calls = 0
     var calls: Int { lock.withLock { _calls } }
     var result: Result<String, Error> = .success("ok")
-    var delay: Duration?
+    var gate: AsyncGate?
+    let log: EventLog
+
+    init(log: EventLog) { self.log = log }
 
     func complete(_ request: CompletionRequest) async throws -> String {
+        log.add("complete")
         lock.withLock { _calls += 1 }
-        if let delay { try await Task.sleep(for: delay) }
+        if let gate { await gate.pass() }
         return try result.get()
     }
     func listModels() async throws -> [String] { [] }
@@ -68,8 +121,9 @@ struct Harness {
     let bridge = FakeBridge()
     let notifier = FakeNotifier()
     let confirmer = FakeConfirmer()
-    let preparer = FakePreparer()
-    let provider = FakeProvider()
+    let log = EventLog()
+    let preparer: FakePreparer
+    let provider: FakeProvider
     let history = HistoryBox()
     let states = StateBox()
     let runner: ActionRunner
@@ -78,6 +132,8 @@ struct Harness {
     @MainActor final class StateBox { var seen: [RunnerState] = [] }
 
     init(threshold: Int = 20_000, text: String = "Привет", bundleID: String? = "com.example.app", provider result: String = "ok") {
+        preparer = FakePreparer(log: log)
+        provider = FakeProvider(log: log)
         bridge.selection = CapturedSelection(text: text, pid: 1, bundleID: bundleID)
         provider.result = .success(result)
         let provider = self.provider
@@ -91,11 +147,9 @@ struct Harness {
         runner.onStateChange = { states.seen.append($0) }
     }
 
-    func settle() async {
-        for _ in 0..<500 {
-            if runner.state == .idle { try? await Task.sleep(for: .milliseconds(5)); if runner.state == .idle { return } }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+    /// Lets already-runnable work finish without wall-clock waits.
+    func drain() async {
+        for _ in 0..<200 { await Task.yield() }
     }
 }
 
@@ -171,13 +225,14 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         h.preparer.announceLoading = true
         await h.runner.run(action(.lmStudio, model: "google/gemma-4-e4b"))
         #expect(h.preparer.models == ["google/gemma-4-e4b"])
-        #expect(h.provider.calls == 1)
+        #expect(h.log.events == ["prepare", "complete"])
         #expect(h.states.seen.contains { if case .loadingModel(_, "google/gemma-4-e4b") = $0 { true } else { false } })
         #expect(h.states.seen.last == .idle)
 
         let cloud = Harness()
         await cloud.runner.run(action(.openAI))
         #expect(cloud.preparer.models.isEmpty)
+        #expect(cloud.log.events == ["complete"])
     }
 
     @Test func lmStudioErrorNotifies() async {
@@ -188,31 +243,96 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         #expect(h.notifier.messages == ["Модель x не скачана в LM Studio."])
     }
 
-    @Test func cancelDuringPrepareIsSilentEvenWhenPrepareThrowsOtherError() async {
+    /// `viaRunner`: cancel through runner.cancel() (stale token); otherwise cancel the Task (Task.isCancelled).
+    @Test(arguments: [true, false]) func cancelDuringPrepareIsSilentWhenPrepareThrowsOtherError(viaRunner: Bool) async {
         let h = Harness()
-        h.preparer.delay = .milliseconds(100)
+        let gate = AsyncGate()
+        h.preparer.gate = gate
         h.preparer.error = LMStudioError.commandFailed("killed")
-        h.runner.trigger(action(.lmStudio, model: "x"))
-        try? await Task.sleep(for: .milliseconds(20))
-        h.runner.cancel()
-        await h.settle()
-        try? await Task.sleep(for: .milliseconds(150))
+        let a = action(.lmStudio, model: "x")
+        let t = Task { await h.runner.run(a) }
+        await gate.waitEntered()
+        if viaRunner { h.runner.cancel() } else { t.cancel() }
+        gate.open()
+        await t.value
         #expect(h.notifier.messages.isEmpty)
         #expect(h.history.entries.isEmpty)
         #expect(h.provider.calls == 0)
         #expect(h.runner.state == .idle)
     }
 
+    @Test(arguments: [true, false]) func providerSuccessAfterCancelDoesNotPaste(viaRunner: Bool) async {
+        let h = Harness(provider: "late")
+        let gate = AsyncGate()
+        h.provider.gate = gate
+        let a = action()
+        let t = Task { await h.runner.run(a) }
+        await gate.waitEntered()
+        if viaRunner { h.runner.cancel() } else { t.cancel() }
+        gate.open()
+        await t.value
+        #expect(h.bridge.replaced.isEmpty)
+        #expect(h.bridge.copied.isEmpty)
+        #expect(h.history.entries.isEmpty)
+        #expect(h.notifier.messages.isEmpty)
+        #expect(h.runner.state == .idle)
+    }
+
+    @Test(arguments: [true, false]) func prepareSuccessAfterCancelSkipsProvider(viaRunner: Bool) async {
+        let h = Harness()
+        let gate = AsyncGate()
+        h.preparer.gate = gate
+        let t = Task { await h.runner.run(action(.lmStudio, model: "x")) }
+        await gate.waitEntered()
+        if viaRunner { h.runner.cancel() } else { t.cancel() }
+        gate.open()
+        await t.value
+        #expect(h.provider.calls == 0)
+        #expect(h.notifier.messages.isEmpty)
+        #expect(h.runner.state == .idle)
+    }
+
+    @Test func providerErrorAfterCancelIsSilent() async {
+        let h = Harness()
+        let gate = AsyncGate()
+        h.provider.gate = gate
+        h.provider.result = .failure(LLMError.network("boom"))
+        let t = Task { await h.runner.run(action()) }
+        await gate.waitEntered()
+        t.cancel()
+        gate.open()
+        await t.value
+        #expect(h.notifier.messages.isEmpty)
+    }
+
+    @Test func cancelDuringPasteDoesNotInterruptIt() async {
+        let h = Harness(provider: "final")
+        let gate = AsyncGate()
+        h.bridge.replaceGate = gate
+        let t = Task { await h.runner.run(action()) }
+        await gate.waitEntered()
+        h.runner.cancel()
+        t.cancel()
+        gate.open()
+        await t.value
+        #expect(h.bridge.replaced == ["final"])
+        #expect(h.history.entries.map(\.outcome) == [.replaced])
+        #expect(h.notifier.messages.isEmpty)
+        #expect(h.runner.state == .idle)
+    }
+
     @Test func sameTriggerCancels() async {
         let h = Harness()
-        h.provider.delay = .milliseconds(200)
+        let gate = AsyncGate()
+        h.provider.gate = gate
         let a = action()
         h.runner.trigger(a)
-        try? await Task.sleep(for: .milliseconds(30))
+        await gate.waitEntered()
         #expect(h.runner.state == .working(actionID: a.id))
         h.runner.trigger(a)
-        await h.settle()
-        try? await Task.sleep(for: .milliseconds(250))
+        #expect(h.runner.state == .idle)
+        gate.open()
+        await h.drain()
         #expect(h.bridge.replaced.isEmpty)
         #expect(h.notifier.messages.isEmpty)
         #expect(h.history.entries.isEmpty)
@@ -221,26 +341,30 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
 
     @Test func otherTriggerWhileBusyIsIgnored() async {
         let h = Harness()
-        h.provider.delay = .milliseconds(100)
+        let gate = AsyncGate()
+        h.provider.gate = gate
         h.runner.trigger(action())
-        try? await Task.sleep(for: .milliseconds(20))
+        await gate.waitEntered()
         h.runner.trigger(action())
-        await h.settle()
+        gate.open()
+        await h.drain()
         #expect(h.provider.calls == 1)
         #expect(h.bridge.replaced.count == 1)
     }
 
     @Test func triggerAfterCancelWorksImmediately() async {
         let h = Harness(provider: "fresh")
-        h.provider.delay = .milliseconds(150)
+        let first = AsyncGate()
+        h.provider.gate = first
         let a = action()
         h.runner.trigger(a)
-        try? await Task.sleep(for: .milliseconds(20))
+        await first.waitEntered()
         h.runner.cancel()
         #expect(h.runner.state == .idle)
+        h.provider.gate = nil
         h.runner.trigger(a)
-        await h.settle()
-        try? await Task.sleep(for: .milliseconds(200))
+        first.open()
+        await h.drain()
         #expect(h.provider.calls == 2)
         #expect(h.bridge.replaced == ["fresh"])
         #expect(h.history.entries.count == 1)
