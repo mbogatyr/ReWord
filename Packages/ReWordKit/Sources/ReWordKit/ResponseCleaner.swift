@@ -8,6 +8,7 @@ public enum ResponseCleaner {
         let originalTrimmed = original.trimmingCharacters(in: .whitespacesAndNewlines)
         var text = output.trimmingCharacters(in: .whitespacesAndNewlines)
 
+        if !originalTrimmed.localizedCaseInsensitiveContains("<think>") { text = stripThinkBlock(text) }
         if !originalTrimmed.hasPrefix("```") { text = stripFence(text) }
         let withoutPreamble = dropPreamble(text)
         if withoutPreamble != text {
@@ -22,6 +23,13 @@ public enum ResponseCleaner {
         let leading = String(original.prefix(while: \.isWhitespace))
         let trailing = String(String(original.reversed().prefix(while: \.isWhitespace)).reversed())
         return leading + text + trailing
+    }
+
+    /// Reasoning models may prefix the answer with `<think>…</think>`.
+    private static func stripThinkBlock(_ text: String) -> String {
+        let block = #/<think>.*?</think>/#.ignoresCase().dotMatchesNewlines()
+        guard let match = text.prefixMatch(of: block) else { return text }
+        return text[match.range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func stripFence(_ text: String) -> String {
@@ -45,6 +53,8 @@ public enum ResponseCleaner {
         guard text.count >= 2, let first = text.first, let last = text.last else { return text }
         for (open, close) in quotePairs where first == open && last == close {
             if original.count >= 2, original.first == open, original.last == close { return text }
+            // Only a single wrapping pair: `"A" and "B"` starts and ends with quotes but isn't wrapped.
+            guard text.count(where: { $0 == open || $0 == close }) == 2 else { return text }
             return String(text.dropFirst().dropLast())
         }
         return text
