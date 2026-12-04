@@ -11,8 +11,9 @@ struct MenuContent: View {
             Divider()
         }
 
+        let _ = model.shortcutsRevision // re-render when a hotkey changes
         ForEach(model.actions) { action in
-            Button(action.name) { model.perform(action) }
+            Button(menuTitle(for: action)) { model.perform(action) }
         }
         Divider()
 
@@ -54,6 +55,11 @@ struct MenuContent: View {
             openSettings()
         }
         Button("Выйти из ReWord") { NSApplication.shared.terminate(nil) }
+    }
+
+    private func menuTitle(for action: Action) -> String {
+        guard let shortcut = HotkeyCenter.shortcutText(for: action.id) else { return action.name }
+        return "\(action.name)   \(shortcut)"
     }
 
     private func title(for e: HistoryEntry) -> String {

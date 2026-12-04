@@ -13,6 +13,8 @@ final class AppModel {
     var lmDownloaded: [LMModel] = []
     var lmLoaded: [LMLoadedModel] = []
     var accessibilityGranted = AccessibilityPermission.isGranted
+    /// Bumped whenever a stored hotkey changes, so the menu re-reads shortcut labels.
+    var shortcutsRevision = 0
 
     @ObservationIgnored let runner: ActionRunner
     @ObservationIgnored let lmStudio: LMStudioManager
@@ -110,6 +112,11 @@ final class AppModel {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.flushPendingEdits() } // synchronous: must finish before exit
             }
+        }
+        // KeyboardShortcuts' (internal) change notification; posted by the Settings recorders.
+        NotificationCenter.default.addObserver(forName: Notification.Name("KeyboardShortcuts_shortcutByNameDidChange"),
+                                               object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.shortcutsRevision += 1 }
         }
         Task { await refreshLMStudioPassively() }
         startPolling()

@@ -10,6 +10,11 @@ import ReWordKit
 @MainActor
 final class HotkeyCenter {
     static func name(for id: UUID) -> KeyboardShortcuts.Name { .init("action-\(id.uuidString)") }
+
+    /// Display form of an action's hotkey, e.g. "⌃⌥1"; nil when none is set.
+    static func shortcutText(for id: UUID) -> String? {
+        KeyboardShortcuts.getShortcut(for: name(for: id))?.description
+    }
     static let quickMenu = KeyboardShortcuts.Name("quickMenu", default: .init(.r, modifiers: [.control, .option]))
     static let cancel = KeyboardShortcuts.Name("cancel")
 
