@@ -1,6 +1,7 @@
 name: ReWord
 options:
   bundleIdPrefix: com.reword
+  developmentLanguage: ru
   deploymentTarget:
     macOS: "26.0"
 packages:
@@ -22,6 +23,9 @@ targets:
       properties:
         LSUIElement: true
         CFBundleDisplayName: ReWord
+        # English is the fallback for any system language other than ru/en.
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, ru]
         CFBundleShortVersionString: "0.1"
         CFBundleVersion: "1"
     configFiles:
@@ -35,3 +39,6 @@ targets:
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: NO
         GENERATE_INFOPLIST_FILE: NO
+        # Emit .stringsdata for ReWord/Localizable.xcstrings (string extraction).
+        SWIFT_EMIT_LOC_STRINGS: YES
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES

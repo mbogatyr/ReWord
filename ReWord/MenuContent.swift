@@ -33,7 +33,7 @@ struct MenuContent: View {
         }
 
         Menu("LM Studio") {
-            Text("Сервер: \(model.lmServerRunning ? "работает" : "остановлен")")
+            Text(model.lmServerRunning ? "Сервер: работает" : "Сервер: остановлен")
             Button(model.lmServerRunning ? "Остановить сервер" : "Запустить сервер") { model.toggleServer() }
             Divider()
             // The downloaded list needs `lms`, which wakes LM Studio: fetched only on request.

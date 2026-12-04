@@ -9,7 +9,7 @@ struct LMStudioSettingsView: View {
             Stepper("Выгружать модель через \(model.settings.lmIdleMinutes) мин простоя",
                     value: $model.settings.lmIdleMinutes, in: 1...240)
             HStack {
-                Text("Сервер: \(model.lmServerRunning ? "работает" : "остановлен")")
+                Text(model.lmServerRunning ? "Сервер: работает" : "Сервер: остановлен")
                 Spacer()
                 Button(model.lmServerRunning ? "Остановить сервер" : "Запустить сервер") { model.toggleServer() }
             }

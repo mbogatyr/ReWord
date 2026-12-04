@@ -165,7 +165,7 @@ final class AppModel {
             log.error("save failed: \(error.localizedDescription, privacy: .public)")
             if !saveErrorNotified {
                 saveErrorNotified = true
-                notifier.notify("Не удалось сохранить настройки ReWord: \(error.localizedDescription)")
+                notifier.notify(String(localized: "Не удалось сохранить настройки ReWord: \(error.localizedDescription)"))
             }
         }
     }
@@ -239,7 +239,7 @@ final class AppModel {
         guard let i = actions.firstIndex(where: { $0.id == id }) else { return }
         var copy = actions[i]
         copy.id = UUID()
-        copy.name += " (копия)"
+        copy.name = String(localized: "\(copy.name) (копия)")
         actions.insert(copy, at: i + 1)
         saveActions()
         syncHotkeys()

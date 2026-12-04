@@ -18,7 +18,7 @@ final class QuickMenuPresenter {
         let menu = NSMenu()
         menu.autoenablesItems = false
         if actions.isEmpty {
-            let item = NSMenuItem(title: "Нет действий — добавьте в настройках", action: nil, keyEquivalent: "")
+            let item = NSMenuItem(title: String(localized: "Нет действий — добавьте в настройках"), action: nil, keyEquivalent: "")
             item.isEnabled = false
             menu.addItem(item)
         }

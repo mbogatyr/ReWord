@@ -52,3 +52,11 @@ private func englishBundle() throws -> Bundle {
     let s = 500, m = "x"
     #expect(String(localized: "\(p) вернул ошибку \(s): \(m)", bundle: en) == "OpenAI returned error 500: x")
 }
+
+@Test func appLanguageEffectiveLanguage() {
+    #expect(AppLanguage.russian.effectiveLanguage(systemPreferred: ["en-US"]) == "ru")
+    #expect(AppLanguage.english.effectiveLanguage(systemPreferred: ["ru-RU"]) == "en")
+    #expect(AppLanguage.system.effectiveLanguage(systemPreferred: ["ru-RU", "en"]) == "ru")
+    #expect(AppLanguage.system.effectiveLanguage(systemPreferred: ["de-DE"]) == "en")
+    #expect(AppLanguage.system.effectiveLanguage(systemPreferred: nil) == "en")
+}

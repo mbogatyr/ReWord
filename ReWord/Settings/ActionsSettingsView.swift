@@ -13,7 +13,7 @@ struct ActionsSettingsView: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 List(model.actions, selection: $selection) { action in
-                    Text(action.name.isEmpty ? "Без названия" : action.name).tag(action.id)
+                    Text(action.name.isEmpty ? String(localized: "Без названия") : action.name).tag(action.id)
                 }
                 Divider()
                 toolbar.padding(6)
@@ -47,7 +47,7 @@ struct ActionsSettingsView: View {
     private var toolbar: some View {
         HStack {
             Menu {
-                Button("Пустое действие") { add(Action(name: "Новое действие", instruction: "", provider: .lmStudio, model: "")) }
+                Button("Пустое действие") { add(Action(name: String(localized: "Новое действие"), instruction: "", provider: .lmStudio, model: "")) }
                 Menu("Из шаблона") {
                     ForEach(ActionTemplates.all, id: \.name) { template in
                         Button(template.name) { add(template) }
@@ -97,7 +97,7 @@ private struct ActionEditor: View {
             }
             LabeledContent("Модель") {
                 HStack {
-                    TextField("", text: $action.model)
+                    TextField("Модель", text: $action.model).labelsHidden()
                     Menu {
                         ForEach(models, id: \.self) { m in Button(m) { action.model = m } }
                     } label: { Image(systemName: "list.bullet") }

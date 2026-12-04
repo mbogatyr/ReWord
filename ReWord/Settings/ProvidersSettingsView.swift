@@ -29,7 +29,7 @@ private struct ProviderRow: View {
 
     var body: some View {
         if kind != .lmStudio {
-            SecureField("API-ключ" + (kind.needsAPIKey ? "" : " (необязательно)"), text: $key)
+            SecureField(kind.needsAPIKey ? "API-ключ" : "API-ключ (необязательно)", text: $key)
                 .focused($keyFocused)
                 .onSubmit(commitKey)
                 .onChange(of: keyFocused) { _, f in if !f { commitKey() } }
@@ -67,7 +67,7 @@ private struct ProviderRow: View {
             loadedKey = trimmed
             keyError = nil
         } catch {
-            keyError = "Не удалось сохранить ключ в Keychain"
+            keyError = String(localized: "Не удалось сохранить ключ в Keychain")
         }
     }
 
@@ -97,11 +97,11 @@ private struct ProviderRow: View {
         commitKey(); commitURL()
         guard !urlInvalid else { return }
         checking = true
-        status = "Проверяю…"
+        status = String(localized: "Проверяю…")
         Task {
             do {
                 let n = try await model.checkProvider(kind)
-                status = "✓ Доступно моделей: \(n)"
+                status = String(localized: "✓ Доступно моделей: \(n)")
             } catch {
                 status = UserMessages.text(for: error, provider: kind)
             }

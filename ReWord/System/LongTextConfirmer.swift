@@ -7,9 +7,9 @@ final class LongTextConfirmer: LongTextConfirming {
     func confirmLongText(count: Int, returnFocusTo pid: pid_t) async -> Bool {
         NSApp.activate()
         let alert = NSAlert()
-        alert.messageText = "Выделено \(count) символов. Отправить в нейросеть?"
-        alert.addButton(withTitle: "Отправить")
-        alert.addButton(withTitle: "Отмена")
+        alert.messageText = String(localized: "Выделено \(count) символов. Отправить в нейросеть?")
+        alert.addButton(withTitle: String(localized: "Отправить"))
+        alert.addButton(withTitle: String(localized: "Отмена"))
         // While a run is active the global Esc hotkey cancels it; close the alert in that case too —
         // but only if it is still the modal window (the abort is delivered asynchronously).
         let alertWindow = ObjectIdentifier(alert.window)

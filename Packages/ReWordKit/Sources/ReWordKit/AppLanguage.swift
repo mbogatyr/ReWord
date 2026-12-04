@@ -12,6 +12,16 @@ public enum AppLanguage: String, CaseIterable, Sendable {
         }
     }
 
+    /// "ru" or "en": the language the app will run in with this choice. `systemPreferred` is the
+    /// system-wide preferred language list (used only for `.system`).
+    public func effectiveLanguage(systemPreferred: [String]?) -> String {
+        switch self {
+        case .system: L10n.resolvedLanguage(preferred: systemPreferred ?? [])
+        case .russian: "ru"
+        case .english: "en"
+        }
+    }
+
     public static func from(appleLanguages: [String]?) -> AppLanguage {
         guard let first = appleLanguages?.first?.lowercased() else { return .system }
         if first.hasPrefix("ru") { return .russian }
