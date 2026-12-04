@@ -89,7 +89,7 @@ final class AppModel {
         }
         for name in [NSApplication.willTerminateNotification, NSWindow.willCloseNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.flushPendingEdits() }
+                MainActor.assumeIsolated { self?.flushPendingEdits() } // synchronous: must finish before exit
             }
         }
         Task { await refreshLMStudio() }
