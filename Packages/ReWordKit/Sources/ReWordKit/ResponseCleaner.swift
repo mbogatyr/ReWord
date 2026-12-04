@@ -9,7 +9,11 @@ public enum ResponseCleaner {
         var text = output.trimmingCharacters(in: .whitespacesAndNewlines)
 
         if !originalTrimmed.hasPrefix("```") { text = stripFence(text) }
-        text = dropPreamble(text)
+        let withoutPreamble = dropPreamble(text)
+        if withoutPreamble != text {
+            text = withoutPreamble
+            if !originalTrimmed.hasPrefix("```") { text = stripFence(text) }
+        }
         text = stripQuotes(text, original: originalTrimmed)
         text = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -22,14 +26,14 @@ public enum ResponseCleaner {
 
     private static func stripFence(_ text: String) -> String {
         guard text.hasPrefix("```"), text.hasSuffix("```"),
-              let firstNewline = text.firstIndex(of: "\n") else { return text }
+              let firstNewline = text.firstIndex(where: \.isNewline) else { return text }
         let body = text[text.index(after: firstNewline)...]
         guard body.hasSuffix("```") else { return text }
-        return String(body.dropLast(3))
+        return String(body.dropLast(3)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func dropPreamble(_ text: String) -> String {
-        guard let newline = text.firstIndex(of: "\n") else { return text }
+        guard let newline = text.firstIndex(where: \.isNewline) else { return text }
         let firstLine = String(text[..<newline])
         let rest = text[text.index(after: newline)...].trimmingCharacters(in: .whitespacesAndNewlines)
         let preamble = #/^(here is|here's|sure|certainly|вот|конечно)[^\n]{0,80}:\s*$/#.ignoresCase()

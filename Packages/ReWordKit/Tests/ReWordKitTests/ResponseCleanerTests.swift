@@ -39,6 +39,18 @@ import Foundation
 @Test func emptyOutputStaysEmptyWithEdges() {
     #expect(ResponseCleaner.clean("  ", original: "hi\n") == "\n")
 }
-@Test func preambleThenQuotedThenFence() {
+@Test func preambleThenQuoted() {
     #expect(ResponseCleaner.clean("Sure, here's the text:\n\"Hello\"", original: "Привет") == "Hello")
+}
+@Test func fenceBodyIsTrimmedBeforeQuoteStep() {
+    #expect(ResponseCleaner.clean("```\n\"Hi\"\n```", original: "Hi") == "Hi")
+}
+@Test func dropsPreambleWithCRLF() {
+    #expect(ResponseCleaner.clean("Here is the text:\r\nNew", original: "Old") == "New")
+}
+@Test func dropsPreambleThenFence() {
+    #expect(ResponseCleaner.clean("Here is the text:\n```\ncode\n```", original: "x") == "code")
+}
+@Test func keepsPreambleLikeLineWhenNothingFollows() {
+    #expect(ResponseCleaner.clean("Вот так:\n  ", original: "Вот так:") == "Вот так:")
 }
