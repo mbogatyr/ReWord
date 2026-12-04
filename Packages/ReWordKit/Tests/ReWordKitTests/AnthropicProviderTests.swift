@@ -72,7 +72,7 @@ private func provider(_ http: MockHTTPClient) -> AnthropicProvider {
     #expect(try await provider(http).listModels() == ["a", "b"])
     let r = http.requests[0]
     #expect(r.httpMethod == "GET")
-    #expect(r.url?.absoluteString == "https://api.anthropic.com/v1/models")
+    #expect(r.url?.absoluteString == "https://api.anthropic.com/v1/models?limit=1000")
     #expect(r.value(forHTTPHeaderField: "x-api-key") == "ak-1")
     #expect(r.value(forHTTPHeaderField: "anthropic-version") == "2023-06-01")
 }

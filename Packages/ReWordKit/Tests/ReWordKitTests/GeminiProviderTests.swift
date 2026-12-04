@@ -67,7 +67,7 @@ private func provider(_ http: MockHTTPClient) -> GeminiProvider {
     #expect(try await provider(http).listModels() == ["gemini-a", "gemini-b"])
     let r = http.requests[0]
     #expect(r.httpMethod == "GET")
-    #expect(r.url?.absoluteString == "https://generativelanguage.googleapis.com/v1beta/models")
+    #expect(r.url?.absoluteString == "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000")
     #expect(r.value(forHTTPHeaderField: "x-goog-api-key") == "gk-1")
 }
 

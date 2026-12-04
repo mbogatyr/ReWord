@@ -41,15 +41,17 @@ public struct AnthropicProvider: LLMProvider {
     }
 
     public func listModels() async throws -> [String] {
-        let data = try await http.perform(makeRequest(path: "models", method: "GET"))
+        let data = try await http.perform(makeRequest(path: "models", method: "GET", query: [URLQueryItem(name: "limit", value: "1000")]))
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = obj["data"] as? [[String: Any]]
         else { throw LLMError.decoding }
         return items.compactMap { $0["id"] as? String }.sorted()
     }
 
-    private func makeRequest(path: String, method: String) -> URLRequest {
-        var req = URLRequest(url: baseURL.appendingPathComponent(path))
+    private func makeRequest(path: String, method: String, query: [URLQueryItem] = []) -> URLRequest {
+        var url = baseURL.appendingPathComponent(path)
+        if !query.isEmpty { url.append(queryItems: query) }
+        var req = URLRequest(url: url)
         req.httpMethod = method
         req.timeoutInterval = timeout
         req.setValue(apiKey, forHTTPHeaderField: "x-api-key")
