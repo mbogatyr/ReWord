@@ -60,3 +60,9 @@ private func englishBundle() throws -> Bundle {
     #expect(AppLanguage.system.effectiveLanguage(systemPreferred: ["de-DE"]) == "en")
     #expect(AppLanguage.system.effectiveLanguage(systemPreferred: nil) == "en")
 }
+
+@Test func russianBundleResolvesRussianText() throws {
+    let ru = try #require(L10n.subBundle(language: "ru"))
+    let p = "OpenAI"
+    #expect(String(localized: "Не задан адрес для \(p).", bundle: ru) == "Не задан адрес для OpenAI.")
+}

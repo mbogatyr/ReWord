@@ -134,7 +134,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unload the model after %lld min idle"
+            "value" : "Unload the model after %lld min of inactivity"
           }
         },
         "ru" : {
@@ -230,7 +230,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Load list"
+            "value" : "Load models"
           }
         },
         "ru" : {
@@ -278,7 +278,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sounds at start and finish"
+            "value" : "Play sounds when starting and finishing"
           }
         },
         "ru" : {
@@ -710,7 +710,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check"
+            "value" : "Test"
           }
         },
         "ru" : {
@@ -966,7 +966,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The language will change after a relaunch"
+            "value" : "The new language will apply after ReWord relaunches"
           }
         },
         "ru" : {

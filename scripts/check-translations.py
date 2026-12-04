@@ -15,7 +15,7 @@ For each catalog:
 
 Exits non-zero with a list of problems.
 
-Usage: python3 scripts/check-translations.py [--sync] [--build-dir build]
+Usage: python3 scripts/check-translations.py [--sync] [--build-dir build] [--configuration Debug] [--require-build]
 """
 
 import argparse
@@ -33,9 +33,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # (catalog path, stringsdata glob relative to the build dir)
 CATALOGS = [
     ("ReWord/Localizable.xcstrings",
-     "Build/Intermediates.noindex/ReWord.build/*/ReWord.build/Objects-normal/*/*.stringsdata"),
+     "Build/Intermediates.noindex/ReWord.build/{config}/ReWord.build/Objects-normal/*/*.stringsdata"),
     ("Packages/ReWordKit/Sources/ReWordKit/Localizable.xcstrings",
-     "Build/Intermediates.noindex/ReWordKit.build/*/ReWordKit-t.build/Objects-normal/*/*.stringsdata"),
+     "Build/Intermediates.noindex/ReWordKit.build/{config}/ReWordKit-t.build/Objects-normal/*/*.stringsdata"),
 ]
 
 SPEC = re.compile(r"%(?:(\d+)\$)?[-+ 0#']*(?:\d+|\*)?(?:\.(?:\d+|\*))?(hh|h|ll|l|q|z|t|j|L)?([@dDuUxXoOfFeEgGcCsSpaA%])")
@@ -54,10 +54,10 @@ def specifiers(text):
     return [kind for _, kind in sorted(found)]
 
 
-def stringsdata_files(build_dir, pattern):
+def stringsdata_files(build_dir, pattern, configuration):
     """Extraction results whose source file still exists (stale ones linger after a file is deleted)."""
     files = []
-    for path in sorted(glob.glob(os.path.join(build_dir, pattern))):
+    for path in sorted(glob.glob(os.path.join(build_dir, pattern.replace("{config}", configuration)))):
         try:
             with open(path, encoding="utf-8") as f:
                 source = json.load(f).get("source", "")
@@ -89,7 +89,7 @@ def synced_catalog(catalog_path, data_files):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def check_catalog(rel_path, data_pattern, build_dir, sync):
+def check_catalog(rel_path, data_pattern, build_dir, sync, configuration, skipped):
     path = os.path.join(ROOT, rel_path)
     problems = []
     print(f"{rel_path}")
@@ -100,9 +100,10 @@ def check_catalog(rel_path, data_pattern, build_dir, sync):
         problems.append(f'sourceLanguage is {catalog.get("sourceLanguage")!r}, expected "ru"')
 
     strings = catalog.get("strings", {})
-    data_files = stringsdata_files(build_dir, data_pattern) if build_dir else []
+    data_files = stringsdata_files(build_dir, data_pattern, configuration) if build_dir else []
     if not data_files:
-        print("  note: no build found, extraction check skipped")
+        print(f"  note: no {configuration} build found, extraction check skipped")
+        skipped.append(rel_path)
     else:
         merged_text = synced_catalog(path, data_files)
         if merged_text is not None:
@@ -165,19 +166,29 @@ def main():
                         help="add strings extracted at build time to the catalogs before checking")
     parser.add_argument("--build-dir", default=os.path.join(ROOT, "build"),
                         help="xcodebuild -derivedDataPath (default: build)")
+    parser.add_argument("--configuration", default="Debug",
+                        help="build configuration whose extraction results are used (default: Debug)")
+    parser.add_argument("--require-build", action="store_true",
+                        help="fail instead of skipping the extraction check when there is no build")
     args = parser.parse_args()
 
     build_dir = args.build_dir if os.path.isdir(args.build_dir) else None
     all_problems = []
+    skipped = []
     for rel_path, pattern in CATALOGS:
-        all_problems += [f"{rel_path}: {p}" for p in check_catalog(rel_path, pattern, build_dir, args.sync)]
+        all_problems += [f"{rel_path}: {p}" for p in
+                         check_catalog(rel_path, pattern, build_dir, args.sync, args.configuration, skipped)]
+    if skipped and args.require_build:
+        all_problems += [f"{p}: no {args.configuration} build to check extraction against (--require-build)"
+                         for p in skipped]
 
     if all_problems:
         print(f"\nFAIL: {len(all_problems)} problem(s):")
         for p in all_problems:
             print(f"  - {p}")
         return 1
-    print("\nOK: every key has an English translation")
+    suffix = " (extraction check skipped — build first)" if skipped else ""
+    print(f"\nOK{suffix}: every key has an English translation")
     return 0
 
 

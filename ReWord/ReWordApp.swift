@@ -8,8 +8,7 @@ struct ReWordApp: App {
 
     init() {
         let preferred = Bundle.main.preferredLocalizations
-        // Notice level so it is persisted and visible in `log show`.
-        Logger(subsystem: "com.reword.app", category: "l10n").notice(
+        Logger(subsystem: "com.reword.app", category: "l10n").debug(
             "preferredLocalizations=\(preferred, privacy: .public) resolved=\(L10n.resolvedLanguage(preferred: preferred), privacy: .public)")
         if !AccessibilityPermission.isGranted { AccessibilityPermission.prompt() }
     }
