@@ -1,0 +1,100 @@
+import ReWordKit
+import SwiftUI
+
+struct ProvidersSettingsView: View {
+    let model: AppModel
+
+    var body: some View {
+        Form {
+            ForEach(ProviderKind.allCases, id: \.self) { kind in
+                Section(kind.displayName) { ProviderRow(model: model, kind: kind) }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct ProviderRow: View {
+    let model: AppModel
+    let kind: ProviderKind
+    @State private var key = ""
+    @State private var urlText = ""
+    @State private var urlInvalid = false
+    @State private var status = ""
+    @State private var checking = false
+    @State private var keyError: String?
+    @FocusState private var keyFocused: Bool
+    @FocusState private var urlFocused: Bool
+
+    var body: some View {
+        if kind != .lmStudio {
+            SecureField("API-ключ" + (kind.needsAPIKey ? "" : " (необязательно)"), text: $key)
+                .focused($keyFocused)
+                .onSubmit(commitKey)
+                .onChange(of: keyFocused) { _, f in if !f { commitKey() } }
+            if let keyError { Text(keyError).font(.caption).foregroundStyle(.red) }
+        }
+        TextField("Адрес", text: $urlText,
+                  prompt: Text(kind.defaultBaseURL?.absoluteString ?? "https://…/v1"))
+            .focused($urlFocused)
+            .onSubmit(commitURL)
+            .onChange(of: urlFocused) { _, f in if !f { commitURL() } }
+        if urlInvalid { Text("Неверный адрес").font(.caption).foregroundStyle(.red) }
+        HStack {
+            Button("Проверить") { check() }.disabled(checking)
+            Text(status).font(.callout).foregroundStyle(status.hasPrefix("✓") ? .green : .secondary)
+        }
+        .onAppear {
+            key = model.secrets.apiKey(for: kind) ?? ""
+            urlText = model.settings.baseURLs[kind]?.absoluteString ?? ""
+        }
+        .onDisappear { commitKey(); commitURL() }
+    }
+
+    private func commitKey() {
+        do {
+            try model.secrets.setAPIKey(key, for: kind)
+            keyError = nil
+        } catch {
+            keyError = "Не удалось сохранить ключ в Keychain"
+        }
+    }
+
+    private func commitURL() {
+        let trimmed = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            urlInvalid = false
+            if model.settings.baseURLs[kind] != nil {
+                model.settings.baseURLs[kind] = nil
+                model.saveSettings()
+            }
+            return
+        }
+        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https", url.host?.isEmpty == false else {
+            urlInvalid = true
+            return
+        }
+        urlInvalid = false
+        if model.settings.baseURLs[kind] != url {
+            model.settings.baseURLs[kind] = url
+            model.saveSettings()
+        }
+    }
+
+    private func check() {
+        commitKey(); commitURL()
+        guard !urlInvalid else { return }
+        checking = true
+        status = "Проверяю…"
+        Task {
+            do {
+                let n = try await model.listModels(for: kind).count
+                status = "✓ Доступно моделей: \(n)"
+            } catch {
+                status = UserMessages.text(for: error, provider: kind)
+            }
+            checking = false
+        }
+    }
+}

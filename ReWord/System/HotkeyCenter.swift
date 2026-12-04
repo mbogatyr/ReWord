@@ -31,12 +31,6 @@ final class HotkeyCenter {
               onCancel: @escaping () -> Void) {
         KeyboardShortcuts.removeAllHandlers()
 
-        // TEMP: removed in Task 10 — gives «Перефразировать» ⌃⌥1 until the Settings recorder exists.
-        // A `default:` is written only when the user has no stored shortcut for that name.
-        if let rephrase = actions.first(where: { $0.name == "Перефразировать" }) {
-            _ = KeyboardShortcuts.Name(Self.name(for: rephrase.id).rawValue, default: .init(.one, modifiers: [.control, .option]))
-        }
-
         for action in actions {
             KeyboardShortcuts.onKeyUp(for: Self.name(for: action.id)) { onAction(action) }
         }

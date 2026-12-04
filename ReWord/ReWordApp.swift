@@ -18,8 +18,7 @@ struct ReWordApp: App {
         .menuBarExtraStyle(.menu)
 
         Settings {
-            Text("Настройки появятся в следующей версии")
-                .padding(40)
+            SettingsView(model: model)
         }
     }
 

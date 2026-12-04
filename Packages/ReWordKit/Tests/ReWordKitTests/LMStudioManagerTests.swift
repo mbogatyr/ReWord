@@ -140,6 +140,14 @@ private final class Flag: @unchecked Sendable {
     #expect(runner.calls.last?.suffix(2) == ["--ttl", "300"])
 }
 
+@Test func updateBaseURLAffectsServerCheck() async {
+    let http = ok()
+    let m = manager(MockCommandRunner(), http)
+    await m.update(lmsPath: "~/.lmstudio/bin/lms", idleMinutes: 15, baseURL: URL(string: "http://localhost:9999/v1")!)
+    _ = await m.isServerRunning()
+    #expect(http.requests.first?.url?.absoluteString == "http://localhost:9999/v1/models")
+}
+
 @Test func unknownModelThrows() async throws {
     let runner = MockCommandRunner()
     runner.set(["ls"], CommandResult(status: 0, stdout: try fixture("lms-ls")))

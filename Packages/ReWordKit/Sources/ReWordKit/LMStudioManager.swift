@@ -34,7 +34,7 @@ public protocol LocalModelPreparing: Sendable {
 
 public actor LMStudioManager: LocalModelPreparing {
     private var lmsPath: String
-    private let baseURL: URL
+    private var baseURL: URL
     private var idleMinutes: Int
     private let runner: CommandRunner
     private let http: HTTPClient
@@ -56,9 +56,10 @@ public actor LMStudioManager: LocalModelPreparing {
     }
 
     /// Affects subsequent operations only.
-    public func update(lmsPath: String, idleMinutes: Int) {
+    public func update(lmsPath: String, idleMinutes: Int, baseURL: URL? = nil) {
         self.lmsPath = lmsPath
         self.idleMinutes = idleMinutes
+        if let baseURL { self.baseURL = baseURL }
     }
 
     private var executable: URL {

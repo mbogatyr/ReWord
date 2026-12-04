@@ -133,7 +133,8 @@ final class AppModel {
         persist { try settingsStore.save(settings) }
         let s = settings
         let lm = lmStudio
-        Task { await lm.update(lmsPath: s.lmsPath, idleMinutes: s.lmIdleMinutes) }
+        let url = s.baseURL(for: .lmStudio) ?? ProviderKind.lmStudio.defaultBaseURL!
+        Task { await lm.update(lmsPath: s.lmsPath, idleMinutes: s.lmIdleMinutes, baseURL: url) }
     }
 
     func addAction(_ a: Action) {
@@ -157,6 +158,15 @@ final class AppModel {
         actions.insert(copy, at: i + 1)
         saveActions()
         syncHotkeys()
+    }
+
+    // MARK: Providers (Settings)
+
+    /// Model ids offered by a provider with the *current* settings and keychain key.
+    func listModels(for kind: ProviderKind) async throws -> [String] {
+        if kind == .lmStudio { return try await lmStudio.downloadedModels().map(\.modelKey) }
+        let provider = try ProviderFactory(settings: settings, secrets: secrets, http: URLSessionHTTPClient()).make(kind)
+        return try await provider.listModels()
     }
 
     // MARK: History
