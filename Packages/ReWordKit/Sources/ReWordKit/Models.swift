@@ -62,6 +62,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.lmIdleMinutes = lmIdleMinutes
     }
 
+    /// Lenient: any missing field falls back to its default, so adding a field never invalidates an old settings.json.
+    public init(from decoder: Decoder) throws {
+        let d = AppSettings()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        baseURLs = try c.decodeIfPresent([ProviderKind: URL].self, forKey: .baseURLs) ?? d.baseURLs
+        longTextThreshold = try c.decodeIfPresent(Int.self, forKey: .longTextThreshold) ?? d.longTextThreshold
+        lmsPath = try c.decodeIfPresent(String.self, forKey: .lmsPath) ?? d.lmsPath
+        lmIdleMinutes = try c.decodeIfPresent(Int.self, forKey: .lmIdleMinutes) ?? d.lmIdleMinutes
+    }
+
     public func baseURL(for kind: ProviderKind) -> URL? {
         baseURLs[kind] ?? kind.defaultBaseURL
     }

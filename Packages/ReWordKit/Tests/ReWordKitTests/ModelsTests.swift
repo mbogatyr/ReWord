@@ -27,3 +27,14 @@ import Foundation
     #expect(ProviderKind.openAI.needsAPIKey == true)
     #expect(ProviderKind.custom.displayName == "Свой (OpenAI-совместимый)")
 }
+
+@Test func settingsDecodeEmptyObjectToDefaults() throws {
+    let s = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+    #expect(s == AppSettings())
+}
+
+@Test func settingsDecodePartialKeepsPresentFields() throws {
+    let s = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"lmIdleMinutes":5}"#.utf8))
+    #expect(s.lmIdleMinutes == 5)
+    #expect(s.longTextThreshold == 20_000)
+}
