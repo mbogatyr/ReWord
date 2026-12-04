@@ -10,11 +10,6 @@ import ReWordKit
 /// `clipboard`, so a stale run and a new one never interleave their snapshot/restore.
 @MainActor
 final class AXTextBridge: TextBridging {
-    enum BridgeError: LocalizedError {
-        case focusChanged
-        var errorDescription: String? { "Окно сменилось — вставка отменена" }
-    }
-
     /// What `CapturedSelection.context` holds: the focused element and its selection at capture time.
     private final class CaptureContext {
         let element: AXUIElement
@@ -86,8 +81,8 @@ final class AXTextBridge: TextBridging {
     }
 
     /// Completes (including the clipboard restore) even if the calling run was cancelled.
-    /// Throws `BridgeError.focusChanged` if focus moved while waiting for the clipboard queue.
-    func replaceSelection(with text: String, in selection: CapturedSelection) async throws {
+    /// `.focusChanged` if focus moved while waiting for the clipboard queue (nothing is pasted).
+    func replaceSelection(with text: String, in selection: CapturedSelection) async -> PasteOutcome {
         let pasted = await clipboard.run { [self, pasteboard] in
             guard isFocusUnchanged(since: selection) else { return false }
             let snapshot = PasteboardSnapshot.take(from: pasteboard)
@@ -100,7 +95,7 @@ final class AXTextBridge: TextBridging {
             }
             return true
         }
-        if !pasted { throw BridgeError.focusChanged }
+        return pasted ? .pasted : .focusChanged
     }
 
     func copyToClipboard(_ text: String) {

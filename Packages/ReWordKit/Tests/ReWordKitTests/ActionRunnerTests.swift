@@ -51,15 +51,17 @@ final class FakeBridge: TextBridging {
     var replaced: [String] = []
     var copied: [String] = []
     var replaceError: Error?
+    var replaceOutcome: PasteOutcome = .pasted
     var replaceGate: AsyncGate?
 
     func captureSelection() async -> CapturedSelection? { selection }
     func isFocusUnchanged(since: CapturedSelection) -> Bool { focusUnchanged }
-    func replaceSelection(with text: String, in selection: CapturedSelection) async throws {
+    func replaceSelection(with text: String, in selection: CapturedSelection) async throws -> PasteOutcome {
         if let replaceGate { await replaceGate.pass() }
-        try Task.checkCancellation()  // like the real bridge, whose clipboard delay is cancellable
+        try Task.checkCancellation()  // a cancelled caller must not interrupt a committed paste
         if let replaceError { throw replaceError }
-        replaced.append(text)
+        if replaceOutcome == .pasted { replaced.append(text) }
+        return replaceOutcome
     }
     func copyToClipboard(_ text: String) { copied.append(text) }
 }
@@ -192,6 +194,42 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         #expect(h.bridge.replaced.isEmpty)
         #expect(h.history.entries.map(\.outcome) == [.savedOnly])
         #expect(h.notifier.messages == [UserMessages.savedToHistory])
+    }
+
+    @Test func focusChangedAtPasteTimeSavesToHistory() async {
+        let h = Harness(provider: "late focus")
+        h.bridge.replaceOutcome = .focusChanged
+        await h.runner.run(action())
+        #expect(h.bridge.replaced.isEmpty)
+        #expect(h.history.entries.map(\.outcome) == [.savedOnly])
+        #expect(h.history.entries.map(\.result) == ["late focus"])
+        #expect(h.notifier.messages == [UserMessages.savedToHistory])
+    }
+
+    @Test func focusChangedAtPasteTimeAfterCancelRecordsSilently() async {
+        let h = Harness(provider: "late focus")
+        let gate = AsyncGate()
+        h.bridge.replaceGate = gate
+        h.bridge.replaceOutcome = .focusChanged
+        let t = Task { await h.runner.run(action()) }
+        await gate.waitEntered()
+        h.runner.cancel()
+        t.cancel()
+        gate.open()
+        await t.value
+        #expect(h.history.entries.map(\.outcome) == [.savedOnly])
+        #expect(h.notifier.messages.isEmpty)
+        #expect(h.runner.state == .idle)
+    }
+
+    @Test func replaceErrorNotifiesWithoutRecording() async {
+        struct PasteFailed: LocalizedError { var errorDescription: String? { "paste failed" } }
+        let h = Harness()
+        h.bridge.replaceError = PasteFailed()
+        await h.runner.run(action())
+        #expect(h.bridge.replaced.isEmpty)
+        #expect(h.history.entries.isEmpty)
+        #expect(h.notifier.messages == ["paste failed"])
     }
 
     @Test func terminalCopiesInsteadOfPasting() async {

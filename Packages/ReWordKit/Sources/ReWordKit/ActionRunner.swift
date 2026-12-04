@@ -17,11 +17,17 @@ public final class CapturedSelection {
     }
 }
 
+public enum PasteOutcome: Equatable, Sendable {
+    case pasted
+    /// Focus moved away right before pasting; nothing was pasted.
+    case focusChanged
+}
+
 @MainActor
 public protocol TextBridging: AnyObject {
     func captureSelection() async -> CapturedSelection?
     func isFocusUnchanged(since: CapturedSelection) -> Bool
-    func replaceSelection(with text: String, in selection: CapturedSelection) async throws
+    func replaceSelection(with text: String, in selection: CapturedSelection) async throws -> PasteOutcome
     func copyToClipboard(_ text: String)
 }
 
@@ -169,8 +175,13 @@ public final class ActionRunner {
                 // Committed to pasting: cancellation must not interrupt it (the bridge restores
                 // the user's clipboard afterwards). An unstructured Task does not inherit cancellation.
                 let paste = Task { try await bridge.replaceSelection(with: result, in: selection) }
-                try await paste.value
-                record(entry(.replaced))
+                switch try await paste.value {
+                case .pasted:
+                    record(entry(.replaced))
+                case .focusChanged:
+                    record(entry(.savedOnly))
+                    if !isStale() { notifier.notify(UserMessages.savedToHistory) }
+                }
             }
         } catch {
             // Cancellation is silent, including errors surfaced by a cancelled subprocess.
