@@ -6,7 +6,6 @@ struct LMStudioSettingsView: View {
     var body: some View {
         Form {
             TextField("Путь к lms", text: $model.settings.lmsPath)
-                .onSubmit { model.saveSettings() }
             Stepper("Выгружать модель через \(model.settings.lmIdleMinutes) мин простоя",
                     value: $model.settings.lmIdleMinutes, in: 1...240)
             HStack {
@@ -16,8 +15,9 @@ struct LMStudioSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .onChange(of: model.settings.lmIdleMinutes) { _, _ in model.saveSettings() }
-        .onDisappear { model.saveSettings() }
+        .onChange(of: model.settings.lmIdleMinutes) { _, _ in model.scheduleSettingsSave() }
+        .onChange(of: model.settings.lmsPath) { _, _ in model.scheduleSettingsSave() }
+        .onDisappear { model.flushPendingEdits() }
         .task { await model.refreshLMStudio() }
     }
 }

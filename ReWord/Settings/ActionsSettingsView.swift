@@ -5,7 +5,6 @@ import SwiftUI
 struct ActionsSettingsView: View {
     let model: AppModel
     @State private var selection: UUID?
-    @State private var saveTask: Task<Void, Never>?
     @State private var confirmDelete = false
 
     private var selectedAction: Action? { model.actions.first { $0.id == selection } }
@@ -22,10 +21,12 @@ struct ActionsSettingsView: View {
             .frame(width: 190)
             Divider()
             Group {
-                if let id = selection, let index = model.actions.firstIndex(where: { $0.id == id }) {
+                if let id = selection, model.actions.contains(where: { $0.id == id }) {
                     ActionEditor(model: model, action: Binding(
-                        get: { model.actions.indices.contains(index) ? model.actions[index] : model.actions[0] },
-                        set: { if model.actions.indices.contains(index) { model.actions[index] = $0 } }))
+                        get: { model.actions.first { $0.id == id } ?? Action(id: id, name: "", instruction: "", provider: .lmStudio, model: "") },
+                        set: { new in
+                            if let i = model.actions.firstIndex(where: { $0.id == id }) { model.actions[i] = new }
+                        }))
                         .id(id)
                 } else {
                     Text("Выберите действие").foregroundStyle(.secondary)
@@ -34,7 +35,8 @@ struct ActionsSettingsView: View {
             }
         }
         .onAppear { if selection == nil { selection = model.actions.first?.id } }
-        .onChange(of: model.actions) { _, _ in scheduleSave() }
+        .onChange(of: model.actions) { _, _ in model.scheduleActionsSave() }
+        .onDisappear { model.flushPendingEdits() }
         .confirmationDialog("Удалить действие «\(selectedAction?.name ?? "")»?",
                             isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { deleteSelected() }
@@ -76,15 +78,6 @@ struct ActionsSettingsView: View {
         }
         model.deleteAction(id: id)
         selection = next
-    }
-
-    private func scheduleSave() {
-        saveTask?.cancel()
-        saveTask = Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled else { return }
-            model.saveActions()
-        }
     }
 }
 
@@ -138,8 +131,12 @@ private struct ActionEditor: View {
         loading = true
         listError = nil
         Task {
-            do { models = try await model.listModels(for: kind) }
-            catch { listError = UserMessages.text(for: error, provider: kind) }
+            do {
+                let list = try await model.listModels(for: kind)
+                if action.provider == kind { models = list }
+            } catch {
+                if action.provider == kind { listError = UserMessages.text(for: error, provider: kind) }
+            }
             loading = false
         }
     }

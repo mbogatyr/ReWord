@@ -18,6 +18,7 @@ private struct ProviderRow: View {
     let model: AppModel
     let kind: ProviderKind
     @State private var key = ""
+    @State private var loadedKey = ""
     @State private var urlText = ""
     @State private var urlInvalid = false
     @State private var status = ""
@@ -46,14 +47,24 @@ private struct ProviderRow: View {
         }
         .onAppear {
             key = model.secrets.apiKey(for: kind) ?? ""
+            loadedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
             urlText = model.settings.baseURLs[kind]?.absoluteString ?? ""
+            model.registerFlusher("provider-\(kind.rawValue)") { commitKey(); commitURL() }
         }
-        .onDisappear { commitKey(); commitURL() }
+        .onDisappear {
+            commitKey(); commitURL()
+            model.unregisterFlusher("provider-\(kind.rawValue)")
+        }
     }
 
     private func commitKey() {
+        // Only write when the user changed the field: a failed Keychain read shows an empty field
+        // and must never turn into a delete.
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed != loadedKey else { return }
         do {
-            try model.secrets.setAPIKey(key, for: kind)
+            try model.secrets.setAPIKey(trimmed, for: kind)
+            loadedKey = trimmed
             keyError = nil
         } catch {
             keyError = "Не удалось сохранить ключ в Keychain"

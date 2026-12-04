@@ -13,11 +13,10 @@ struct GeneralSettingsView: View {
                 set: { on in
                     do {
                         try LoginItem.set(on)
-                        launchAtLogin = on
-                        loginError = nil
+                        refreshLogin(requested: on)
                     } catch {
-                        launchAtLogin = LoginItem.isEnabled // revert
-                        loginError = error.localizedDescription
+                        launchAtLogin = LoginItem.isEnabled || LoginItem.needsApproval // revert
+                        loginError = "Не удалось изменить автозапуск: \(error.localizedDescription)"
                     }
                 }))
             if let loginError { Text(loginError).font(.caption).foregroundStyle(.red) }
@@ -32,7 +31,18 @@ struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .onChange(of: model.settings.longTextThreshold) { _, _ in model.saveSettings() }
-        .onAppear { launchAtLogin = LoginItem.isEnabled; model.refreshAccessibility() }
+        .onChange(of: model.settings.longTextThreshold) { _, _ in model.scheduleSettingsSave() }
+        .onDisappear { model.flushPendingEdits() }
+        .onAppear { refreshLogin(requested: nil); model.refreshAccessibility() }
+    }
+
+    private func refreshLogin(requested: Bool?) {
+        if LoginItem.needsApproval {
+            launchAtLogin = true
+            loginError = "Требуется подтверждение в Системных настройках → Объекты входа"
+        } else {
+            launchAtLogin = requested ?? LoginItem.isEnabled
+            loginError = nil
+        }
     }
 }

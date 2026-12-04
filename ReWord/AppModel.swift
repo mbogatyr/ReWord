@@ -26,6 +26,9 @@ final class AppModel {
     @ObservationIgnored private var saveErrorNotified = false
     @ObservationIgnored private let log = Logger(subsystem: "com.reword.app", category: "persistence")
     @ObservationIgnored private var pollTask: Task<Void, Never>?
+    @ObservationIgnored private var actionsSaveTask: Task<Void, Never>?
+    @ObservationIgnored private var settingsSaveTask: Task<Void, Never>?
+    @ObservationIgnored private var flushers: [String: @MainActor () -> Void] = [:]
 
     init() {
         let dir = AppPaths.supportDirectory
@@ -84,8 +87,45 @@ final class AppModel {
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.refreshAccessibility() }
         }
+        for name in [NSApplication.willTerminateNotification, NSWindow.willCloseNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.flushPendingEdits() }
+            }
+        }
         Task { await refreshLMStudio() }
         startPolling()
+    }
+
+    // MARK: Pending edits
+
+    /// Views register work that commits in-progress edits (text fields); run on window close and quit.
+    func registerFlusher(_ key: String, _ work: @escaping @MainActor () -> Void) { flushers[key] = work }
+    func unregisterFlusher(_ key: String) { flushers[key] = nil }
+
+    func scheduleActionsSave() {
+        actionsSaveTask?.cancel()
+        actionsSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let self else { return }
+            self.actionsSaveTask = nil
+            self.saveActions()
+        }
+    }
+
+    func scheduleSettingsSave() {
+        settingsSaveTask?.cancel()
+        settingsSaveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, let self else { return }
+            self.settingsSaveTask = nil
+            self.saveSettings()
+        }
+    }
+
+    func flushPendingEdits() {
+        flushers.values.forEach { $0() }
+        if actionsSaveTask != nil { actionsSaveTask?.cancel(); actionsSaveTask = nil; saveActions() }
+        if settingsSaveTask != nil { settingsSaveTask?.cancel(); settingsSaveTask = nil; saveSettings() }
     }
 
     /// Logs a persistence failure and tells the user once per session.
