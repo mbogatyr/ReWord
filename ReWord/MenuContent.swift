@@ -35,12 +35,17 @@ struct MenuContent: View {
             Text("Сервер: \(model.lmServerRunning ? "работает" : "остановлен")")
             Button(model.lmServerRunning ? "Остановить сервер" : "Запустить сервер") { model.toggleServer() }
             Divider()
-            ForEach(model.lmDownloaded, id: \.modelKey) { m in
-                let loaded = model.lmLoaded.contains { $0.modelKey == m.modelKey }
-                Toggle(m.displayName, isOn: Binding(get: { loaded }, set: { _ in model.toggleModel(m) }))
+            // The downloaded list needs `lms`, which wakes LM Studio: fetched only on request.
+            if model.lmDownloaded.isEmpty {
+                Button("Обновить список моделей") { Task { await model.refreshLMStudio() } }
+            } else {
+                ForEach(model.lmDownloaded, id: \.modelKey) { m in
+                    let loaded = model.lmLoaded.contains { $0.modelKey == m.modelKey }
+                    Toggle(m.displayName, isOn: Binding(get: { loaded }, set: { _ in model.toggleModel(m) }))
+                }
+                Divider()
+                Button("Обновить") { Task { await model.refreshLMStudio() } }
             }
-            Divider()
-            Button("Обновить") { Task { await model.refreshLMStudio() } }
         }
         Divider()
 

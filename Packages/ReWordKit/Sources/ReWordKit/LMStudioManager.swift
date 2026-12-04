@@ -20,7 +20,20 @@ public struct LMLoadedModel: Equatable, Sendable {
     }
 }
 
+/// Server state read without the `lms` CLI.
+public struct LMStudioStatus: Equatable, Sendable {
+    public var serverRunning: Bool
+    /// nil when the server answered but its model list couldn't be read.
+    public var loaded: [LMLoadedModel]?
+
+    public init(serverRunning: Bool, loaded: [LMLoadedModel]?) {
+        self.serverRunning = serverRunning
+        self.loaded = loaded
+    }
+}
+
 public enum LMStudioError: Error, Equatable {
+    case serverNotRunning
     case cliNotFound(String)
     case serverStartFailed(String)
     case modelNotDownloaded(String)
@@ -130,6 +143,43 @@ public actor LMStudioManager: LocalModelPreparing {
             throw LMStudioError.commandFailed("Не удалось разобрать вывод lms ls")
         }
     }
+
+    // MARK: Without the CLI
+    //
+    // Every `lms` invocation wakes the LM Studio background service, so background refreshes use
+    // HTTP only; `lms` runs solely for explicit user actions and `prepare`.
+
+    /// Running state and loaded models over HTTP: never runs `lms`, never starts anything.
+    public func passiveStatus() async -> LMStudioStatus {
+        guard await isServerRunning() else { return LMStudioStatus(serverRunning: false, loaded: []) }
+        return LMStudioStatus(serverRunning: true, loaded: try? await loadedModelsViaREST())
+    }
+
+    /// Loaded models from LM Studio's REST API (`GET {root}/api/v0/models`, entries with `state == "loaded"`).
+    public func loadedModelsViaREST() async throws -> [LMLoadedModel] {
+        var root = baseURL
+        if root.lastPathComponent == "v1" { root = root.deletingLastPathComponent() }
+        var request = URLRequest(url: root.appendingPathComponent("api/v0/models"))
+        request.httpMethod = "GET"
+        request.timeoutInterval = 2
+        let data = try await http.perform(request)
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = obj["data"] as? [Any]
+        else { throw LMStudioError.commandFailed("Не удалось разобрать ответ сервера LM Studio") }
+        return items.compactMap { item in
+            guard let entry = item as? [String: Any], let id = entry["id"] as? String,
+                  (entry["state"] as? String)?.lowercased() == "loaded" else { return nil }
+            return LMLoadedModel(identifier: id, modelKey: id)
+        }
+    }
+
+    /// For explicit refreshes: REST when the server is up, otherwise (or if that fails) `lms ps`.
+    public func currentLoadedModels() async throws -> [LMLoadedModel] {
+        if await isServerRunning(), let loaded = try? await loadedModelsViaREST() { return loaded }
+        return try await loadedModels()
+    }
+
+    // MARK: With the CLI
 
     public func loadedModels() async throws -> [LMLoadedModel] {
         let result = try await runner.run(executable, ["ps", "--json"], timeout: .seconds(10))

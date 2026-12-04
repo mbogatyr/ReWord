@@ -97,7 +97,7 @@ final class AppModel {
 
         runner.onStateChange = { [weak self] state in
             self?.hotkeys.setCancelEnabled(state != .idle)
-            if state == .idle { Task { await self?.refreshLMStudio() } }
+            if state == .idle { Task { await self?.refreshLMStudioPassively() } }
         }
 
         if needsSeedSave { saveActions() }
@@ -111,7 +111,7 @@ final class AppModel {
                 MainActor.assumeIsolated { self?.flushPendingEdits() } // synchronous: must finish before exit
             }
         }
-        Task { await refreshLMStudio() }
+        Task { await refreshLMStudioPassively() }
         startPolling()
     }
 
@@ -236,10 +236,27 @@ final class AppModel {
     // MARK: Providers (Settings)
 
     /// Model ids offered by a provider with the *current* settings and keychain key.
+    /// For LM Studio: the downloaded models (`lms ls`), since a stopped server lists nothing.
     func listModels(for kind: ProviderKind) async throws -> [String] {
-        if kind == .lmStudio { return try await lmStudio.downloadedModels().map(\.modelKey) }
-        let provider = try ProviderFactory(settings: settings, secrets: secrets, http: URLSessionHTTPClient()).make(kind)
-        return try await provider.listModels()
+        if kind == .lmStudio {
+            let downloaded = try await lmStudio.downloadedModels()
+            lmDownloaded = downloaded
+            return downloaded.map(\.modelKey)
+        }
+        return try await makeProvider(kind).listModels()
+    }
+
+    /// «Проверить»: number of models the endpoint lists over HTTP. Never runs `lms`.
+    func checkProvider(_ kind: ProviderKind) async throws -> Int {
+        do {
+            return try await makeProvider(kind).listModels().count
+        } catch LLMError.network where kind == .lmStudio {
+            throw LMStudioError.serverNotRunning
+        }
+    }
+
+    private func makeProvider(_ kind: ProviderKind) throws -> any LLMProvider {
+        try ProviderFactory(settings: settings, secrets: secrets, http: URLSessionHTTPClient()).make(kind)
     }
 
     // MARK: History
@@ -256,18 +273,26 @@ final class AppModel {
 
     // MARK: LM Studio
 
-    /// Full refresh: server status, downloaded and loaded models.
+    // `lms` wakes the LM Studio background service on every call, so it runs only for explicit
+    // user actions (menu, Settings, «Обновить») and when an LM Studio action runs (`prepare`).
+
+    /// Explicit full refresh: server status, downloaded models (`lms ls`) and loaded models.
     func refreshLMStudio() async {
-        let running = await lmStudio.isServerRunning()
-        lmServerRunning = running
+        lmServerRunning = await lmStudio.isServerRunning()
         if let d = try? await lmStudio.downloadedModels() { lmDownloaded = d }
-        if let l = try? await lmStudio.loadedModels() { lmLoaded = l }
+        if let l = try? await lmStudio.currentLoadedModels() { lmLoaded = l }
     }
 
-    private func pollLoaded() async {
+    /// Background refresh (launch, after a run, polling): HTTP only, never `lms`.
+    func refreshLMStudioPassively() async {
+        let status = await lmStudio.passiveStatus()
+        lmServerRunning = status.serverRunning
+        if let loaded = status.loaded { lmLoaded = loaded }
+    }
+
+    private func poll() async {
         refreshAccessibility()
-        lmServerRunning = await lmStudio.isServerRunning()
-        if let l = try? await lmStudio.loadedModels() { lmLoaded = l }
+        await refreshLMStudioPassively()
     }
 
     private func startPolling() {
@@ -275,7 +300,7 @@ final class AppModel {
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
-                await self?.pollLoaded()
+                await self?.poll()
             }
         }
     }

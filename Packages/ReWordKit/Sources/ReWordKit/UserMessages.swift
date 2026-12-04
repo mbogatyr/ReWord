@@ -28,6 +28,7 @@ public enum UserMessages {
         }
         if let e = error as? LMStudioError {
             switch e {
+            case .serverNotRunning: return "Сервер LM Studio не запущен"
             case .cliNotFound(let path): return "Не найдена утилита lms: \(path)"
             case .serverStartFailed(let d): return "Не удалось запустить сервер LM Studio: \(d)"
             case .modelNotDownloaded(let m): return "Модель \(m) не скачана в LM Studio."

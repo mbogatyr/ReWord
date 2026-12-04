@@ -100,7 +100,7 @@ private struct ProviderRow: View {
         status = "Проверяю…"
         Task {
             do {
-                let n = try await model.listModels(for: kind).count
+                let n = try await model.checkProvider(kind)
                 status = "✓ Доступно моделей: \(n)"
             } catch {
                 status = UserMessages.text(for: error, provider: kind)

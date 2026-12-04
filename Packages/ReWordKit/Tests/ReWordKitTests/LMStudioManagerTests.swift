@@ -247,3 +247,91 @@ private final class Flag: @unchecked Sendable {
     try await m.prepare(model: "google/gemma-4-e4b") {} // ps now shows 12b only (user's); e4b not loaded
     #expect(!runner.calls[before...].contains { $0.first == "unload" })
 }
+
+// MARK: Passive status (no `lms` — the CLI wakes the LM Studio service)
+
+private func reply(_ body: String, status: Int = 200) -> MockHTTPClient.Reply {
+    .response(status: status, body: Data(body.utf8))
+}
+
+@Test func loadedModelsViaRESTParsesLoadedEntriesOnly() async throws {
+    let runner = MockCommandRunner()
+    let http = MockHTTPClient(replies: [reply(try fixture("lms-api-v0-models"))])
+    let loaded = try await manager(runner, http).loadedModelsViaREST()
+    #expect(loaded == [LMLoadedModel(identifier: "google/gemma-4-e4b", modelKey: "google/gemma-4-e4b")])
+    #expect(http.requests.map { $0.url?.absoluteString } == ["http://localhost:1234/api/v0/models"])
+    #expect(http.requests.first?.timeoutInterval == 2)
+    #expect(runner.calls.isEmpty)
+}
+
+@Test func loadedModelsViaRESTSkipsMalformedEntries() async throws {
+    let body = #"{"data":[{"id":"a","state":"loaded"},{"state":"loaded"},{"id":"b"},"x",{"id":"c","state":"not-loaded"},{"id":"d","state":"LOADED"}]}"#
+    let loaded = try await manager(MockCommandRunner(), MockHTTPClient(replies: [reply(body)])).loadedModelsViaREST()
+    #expect(loaded.map(\.identifier) == ["a", "d"])
+}
+
+@Test func loadedModelsViaRESTThrowsOnUnexpectedShape() async {
+    await #expect(throws: (any Error).self) {
+        try await manager(MockCommandRunner(), MockHTTPClient(replies: [reply(#"{"nope":1}"#)])).loadedModelsViaREST()
+    }
+    await #expect(throws: (any Error).self) {
+        try await manager(MockCommandRunner(), MockHTTPClient(replies: [reply("Not Found", status: 404)])).loadedModelsViaREST()
+    }
+}
+
+@Test func restURLIsDerivedFromBaseURL() async throws {
+    for (configured, expected) in [("http://127.0.0.1:9999/v1/", "http://127.0.0.1:9999/api/v0/models"),
+                                   ("http://host:1234", "http://host:1234/api/v0/models")] {
+        let http = MockHTTPClient(replies: [reply(#"{"data":[]}"#)])
+        let m = manager(MockCommandRunner(), http)
+        await m.update(lmsPath: "lms", idleMinutes: 15, baseURL: URL(string: configured)!)
+        _ = try await m.loadedModelsViaREST()
+        #expect(http.requests.first?.url?.absoluteString == expected)
+    }
+}
+
+@Test func passiveStatusWithServerDownMakesNoCLIOrRESTCalls() async {
+    let runner = MockCommandRunner()
+    let http = MockHTTPClient(error: URLError(.cannotConnectToHost))
+    let status = await manager(runner, http).passiveStatus()
+    #expect(status == LMStudioStatus(serverRunning: false, loaded: []))
+    #expect(http.requests.count == 1)
+    #expect(runner.calls.isEmpty)
+}
+
+@Test func passiveStatusWithServerUpUsesRESTNotCLI() async throws {
+    let runner = MockCommandRunner()
+    let http = MockHTTPClient(replies: [reply("{}"), reply(try fixture("lms-api-v0-models"))])
+    let status = await manager(runner, http).passiveStatus()
+    #expect(status == LMStudioStatus(serverRunning: true,
+                                     loaded: [LMLoadedModel(identifier: "google/gemma-4-e4b", modelKey: "google/gemma-4-e4b")]))
+    #expect(runner.calls.isEmpty)
+}
+
+@Test func passiveStatusLeavesLoadedUnknownWhenRESTFails() async {
+    let runner = MockCommandRunner()
+    let http = MockHTTPClient(replies: [reply("{}"), reply("", status: 404)])
+    let status = await manager(runner, http).passiveStatus()
+    #expect(status == LMStudioStatus(serverRunning: true, loaded: nil))
+    #expect(runner.calls.isEmpty)
+}
+
+@Test func currentLoadedModelsPrefersRESTWhenServerIsUp() async throws {
+    let runner = MockCommandRunner([["ps"]: [ps([("x", "x")])]])
+    let http = MockHTTPClient(replies: [reply("{}"), reply(#"{"data":[{"id":"r","state":"loaded"}]}"#)])
+    #expect(try await manager(runner, http).currentLoadedModels().map(\.identifier) == ["r"])
+    #expect(runner.calls.isEmpty)
+}
+
+@Test func currentLoadedModelsFallsBackToCLI() async throws {
+    let runner = MockCommandRunner([["ps"]: [ps([("x", "x")])]])
+    let upButRESTFails = MockHTTPClient(replies: [reply("{}"), reply("", status: 404)])
+    #expect(try await manager(runner, upButRESTFails).currentLoadedModels().map(\.identifier) == ["x"])
+    let down = MockHTTPClient(error: URLError(.cannotConnectToHost))
+    #expect(try await manager(runner, down).currentLoadedModels().map(\.identifier) == ["x"])
+    #expect(runner.calls == [["ps", "--json"], ["ps", "--json"]])
+}
+
+@Test func serverNotRunningMessage() {
+    #expect(UserMessages.text(for: LMStudioError.serverNotRunning, provider: .lmStudio) == "Сервер LM Studio не запущен")
+}
