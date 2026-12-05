@@ -108,6 +108,8 @@ final class FakeProvider: LLMProvider, @unchecked Sendable {
     var requests: [CompletionRequest] { lock.withLock { _requests } }
     var listCalls: Int { lock.withLock { _listCalls } }
     var result: Result<String, Error> = .success("ok")
+    /// Replies used (in order) before falling back to `result`.
+    var script: [Result<String, Error>] = []
     var models: [ModelInfo] = []
     var listError: Error?
     var listGate: AsyncGate?
@@ -120,7 +122,8 @@ final class FakeProvider: LLMProvider, @unchecked Sendable {
         log.add("complete")
         lock.withLock { _calls += 1; _requests.append(request) }
         if let gate { await gate.pass() }
-        return try result.get()
+        let next: Result<String, Error> = lock.withLock { script.isEmpty ? result : script.removeFirst() }
+        return try next.get()
     }
     func listModels() async throws -> [ModelInfo] {
         lock.withLock { _listCalls += 1 }
@@ -146,7 +149,7 @@ struct Harness {
 
     @MainActor final class HistoryBox { var entries: [HistoryEntry] = [] }
     @MainActor final class StateBox { var seen: [RunnerState] = [] }
-    @MainActor final class RememberedBox { var entries: [(ProviderKind, String)] = [] }
+    @MainActor final class RememberedBox { var entries: [(ProviderKind, String, String?)] = [] }
     @MainActor final class EventBox { var seen: [RunEvent] = [] }
     /// Controls the (async) provider factory: optional gate and error, call count.
     @MainActor final class FactoryBox {
@@ -175,7 +178,7 @@ struct Harness {
             },
             settings: { AppSettings(longTextThreshold: threshold, defaultModels: defaultModels) },
             record: { history.entries.append($0) },
-            rememberDefaultModel: { remembered.entries.append(($0, $1)) })
+            rememberDefaultModel: { remembered.entries.append(($0, $1, $2)) })
         let states = self.states
         runner.onStateChange = { states.seen.append($0) }
         let events = self.events
@@ -582,15 +585,70 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         #expect(h.remembered.entries.isEmpty)
     }
 
-    @Test func autoPickListsOnceAndRemembers() async {
-        let h = Harness(models: [ModelInfo(id: "gemini-2.5-flash"), ModelInfo(id: "gemini-2.5-pro")])
+    @Test func autoPickUsesTheRuleAndRemembersAfterSuccess() async {
+        let h = Harness(models: [ModelInfo(id: "gemini-2.5-flash"), ModelInfo(id: "gemini-3.0-pro")])
         await h.runner.run(action(.gemini, model: ""))
         #expect(h.provider.listCalls == 1)
+        #expect(h.provider.requests.map(\.model) == ["gemini-2.5-flash"])
         #expect(h.remembered.entries.count == 1)
         #expect(h.remembered.entries.first?.0 == .gemini)
         #expect(h.remembered.entries.first?.1 == "gemini-2.5-flash")
-        #expect(h.provider.requests.map(\.model) == ["gemini-2.5-flash"])
+        #expect(h.remembered.entries.first?.2 == nil)
         #expect(h.events.seen == [.started, .succeeded])
+    }
+
+    @Test func goneDefaultIsReplacedAndRetriedOnce() async {
+        let h = Harness(defaultModels: [.anthropic: "claude-haiku-4-5"],
+                        models: [ModelInfo(id: "claude-haiku-4-5", created: Date(timeIntervalSince1970: 1)),
+                                 ModelInfo(id: "claude-haiku-5-5", created: Date(timeIntervalSince1970: 2))])
+        h.provider.script = [.failure(LLMError.http(status: 404, message: "model not found"))]
+        await h.runner.run(action(.anthropic, model: ""))
+        #expect(h.provider.requests.map(\.model) == ["claude-haiku-4-5", "claude-haiku-5-5"])
+        #expect(h.remembered.entries.count == 1)
+        #expect(h.remembered.entries.first?.1 == "claude-haiku-5-5")
+        #expect(h.remembered.entries.first?.2 == "claude-haiku-4-5")
+        #expect(h.notifier.messages == [UserMessages.modelReplaced(provider: .anthropic, old: "claude-haiku-4-5", new: "claude-haiku-5-5")])
+        #expect(h.bridge.replaced == ["ok"])
+        #expect(h.events.seen == [.started, .succeeded])
+    }
+
+    @Test func replacementThatAlsoFailsIsReportedAndNotRemembered() async {
+        let gone = LLMError.http(status: 404, message: "model not found")
+        let h = Harness(defaultModels: [.anthropic: "claude-haiku-4-5"],
+                        models: [ModelInfo(id: "claude-haiku-4-5"), ModelInfo(id: "claude-haiku-5-5")])
+        h.provider.result = .failure(gone)
+        await h.runner.run(action(.anthropic, model: ""))
+        #expect(h.provider.requests.map(\.model) == ["claude-haiku-4-5", "claude-haiku-5-5"])  // one retry only
+        #expect(h.remembered.entries.isEmpty)
+        #expect(h.notifier.messages == [UserMessages.text(for: gone, provider: .anthropic, model: "claude-haiku-5-5")])
+    }
+
+    @Test func noReplacementAvailableReportsTheOriginalError() async {
+        let gone = LLMError.http(status: 404, message: "model not found")
+        let h = Harness(defaultModels: [.anthropic: "claude-haiku-4-5"], models: [ModelInfo(id: "claude-haiku-4-5")])
+        h.provider.result = .failure(gone)
+        await h.runner.run(action(.anthropic, model: ""))
+        #expect(h.provider.requests.map(\.model) == ["claude-haiku-4-5"])
+        #expect(h.notifier.messages == [UserMessages.text(for: gone, provider: .anthropic, model: "claude-haiku-4-5")])
+    }
+
+    @Test func explicitModelIsNeverReplaced() async {
+        let h = Harness(models: [ModelInfo(id: "claude-new")])
+        let gone = LLMError.http(status: 404, message: "model not found")
+        h.provider.result = .failure(gone)
+        await h.runner.run(action(.anthropic, model: "claude-mine"))
+        #expect(h.provider.listCalls == 0)
+        #expect(h.provider.requests.map(\.model) == ["claude-mine"])
+        #expect(h.remembered.entries.isEmpty)
+        #expect(h.notifier.messages == [UserMessages.text(for: gone, provider: .anthropic, model: "claude-mine")])
+    }
+
+    @Test func otherErrorsDoNotTriggerReplacement() async {
+        let h = Harness(defaultModels: [.anthropic: "claude-old"], models: [ModelInfo(id: "claude-new")])
+        h.provider.result = .failure(LLMError.rateLimited)
+        await h.runner.run(action(.anthropic, model: ""))
+        #expect(h.provider.listCalls == 0)
+        #expect(h.remembered.entries.isEmpty)
     }
 
     @Test func autoPickIsRememberedOnlyAfterSuccess() async {

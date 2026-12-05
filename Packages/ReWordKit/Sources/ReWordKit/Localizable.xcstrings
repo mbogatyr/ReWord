@@ -560,6 +560,22 @@
           }
         }
       }
+    },
+    "%@: модель %@ больше недоступна, теперь используется %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: модель %@ больше недоступна, теперь используется %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: model %@ is no longer available, now using %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

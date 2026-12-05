@@ -72,7 +72,9 @@ public final class ActionRunner {
     @ObservationIgnored private let makeProvider: (ProviderKind) async throws -> any LLMProvider
     @ObservationIgnored private let settings: () -> AppSettings
     @ObservationIgnored private let record: (HistoryEntry) -> Void
-    @ObservationIgnored private let rememberDefaultModel: (ProviderKind, String) -> Void
+    /// (provider, model, replacing): store `model` as the provider's default. `replacing` nil = only if
+    /// no default is set; otherwise only if the default is still `replacing` (self-healing swap).
+    @ObservationIgnored private let rememberDefaultModel: (ProviderKind, String, String?) -> Void
     @ObservationIgnored private let log = Logger(subsystem: "com.reword.app", category: "run")
 
     /// Invalidates in-flight runs: only the run holding the current token may change state.
@@ -89,7 +91,7 @@ public final class ActionRunner {
                 makeProvider: @escaping (ProviderKind) async throws -> any LLMProvider,
                 settings: @escaping () -> AppSettings,
                 record: @escaping (HistoryEntry) -> Void,
-                rememberDefaultModel: @escaping (ProviderKind, String) -> Void) {
+                rememberDefaultModel: @escaping (ProviderKind, String, String?) -> Void) {
         self.bridge = bridge
         self.notifier = notifier
         self.confirmer = confirmer
@@ -173,8 +175,9 @@ public final class ActionRunner {
         var usedModel: String?
 
         do {
-            let (model, picked) = try await effectiveModel(for: action, settings: config, provider: provider)
+            let (resolved, source) = try await effectiveModel(for: action, settings: config, provider: provider)
             if isStale() { return }
+            var model = resolved
             usedModel = model
             log.notice("run start: action=\(action.name, privacy: .public) provider=\(providerName, privacy: .public) model=\(model, privacy: .public)")
 
@@ -192,18 +195,56 @@ public final class ActionRunner {
 
             let llm = try await provider()
             if isStale() { return }
-            log.notice("request sent: provider=\(providerName, privacy: .public)")
-            let requestStart = ContinuousClock.now
-            let raw = try await llm.complete(CompletionRequest(
-                system: PromptBuilder.system(for: action),
-                user: selection.text,
-                model: model,
-                temperature: action.temperature))
+            func send(_ model: String) async throws -> String {
+                log.notice("request sent: provider=\(providerName, privacy: .public) model=\(model, privacy: .public)")
+                let requestStart = ContinuousClock.now
+                let reply = try await llm.complete(CompletionRequest(
+                    system: PromptBuilder.system(for: action),
+                    user: selection.text,
+                    model: model,
+                    temperature: action.temperature))
+                let requestMs = Int((ContinuousClock.now - requestStart) / .milliseconds(1))
+                log.notice("response received: \(requestMs, privacy: .public) ms")
+                return reply
+            }
+            // A model that came from a default (not chosen in the action) becomes the default only
+            // once it has actually worked.
+            var remember: (model: String, replacing: String?)? = source == .picked ? (model, nil) : nil
+            let raw: String
+            do {
+                raw = try await send(model)
+            } catch let gone as LLMError where gone.isModelNotFound && source != .action && action.provider.isCloud {
+                // Self-healing: the default model is gone (renamed, retired). Choose a new one from
+                // the provider's current list and try once more.
+                if isStale() { return }
+                log.notice("model \(model, privacy: .public) not found, choosing a new default")
+                let fresh: String
+                do {
+                    let list = try await llm.listModels()
+                    if isStale() { return }
+                    guard let pick = DefaultModelPicker.pick(for: action.provider, models: list, excluding: [model]),
+                          pick != model else { throw gone }
+                    fresh = pick
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    // Couldn't choose a replacement: report the original "model not found".
+                    log.error("choosing a replacement failed: \(String(describing: error), privacy: .public)")
+                    throw gone
+                }
+                if isStale() { return }
+                let previous = model
+                model = fresh
+                usedModel = fresh
+                raw = try await send(fresh)
+                remember = (fresh, source == .savedDefault ? previous : nil)
+                // Only a saved default was "the model in use"; an auto-pick that failed was never stored.
+                if source == .savedDefault, !isStale() {
+                    notifier.notify(UserMessages.modelReplaced(provider: action.provider, old: previous, new: fresh))
+                }
+            }
             if isStale() { return }
-            let requestMs = Int((ContinuousClock.now - requestStart) / .milliseconds(1))
-            log.notice("response received: \(requestMs, privacy: .public) ms")
-            // An auto-picked model becomes the default only once it has actually worked.
-            if picked { rememberDefaultModel(action.provider, model) }
+            if let remember { rememberDefaultModel(action.provider, remember.model, remember.replacing) }
 
             let result = ResponseCleaner.clean(raw, original: selection.text)
             if result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -247,13 +288,14 @@ public final class ActionRunner {
         }
     }
 
-    /// The action's own model; else the provider's saved default; else (cloud providers) one picked
-    /// from the provider's model list (`picked` = true; the caller remembers it after a successful
-    /// request). A custom server gets "" (many ignore the field). Throws `noModelSelected` when none can be found.
+    /// Where the run's model came from: the action itself; the provider's saved default; or picked
+    /// now from the provider's model list (`DefaultModelPicker`) — remembered after it works.
+    enum ModelSource: Equatable { case action, savedDefault, picked }
+
     private func effectiveModel(for action: Action, settings config: AppSettings,
-                                provider: () async throws -> any LLMProvider) async throws -> (model: String, picked: Bool) {
-        if !action.model.isEmpty { return (action.model, false) }
-        if let saved = config.defaultModels[action.provider], !saved.isEmpty { return (saved, false) }
+                                provider: () async throws -> any LLMProvider) async throws -> (model: String, source: ModelSource) {
+        if !action.model.isEmpty { return (action.model, .action) }
+        if let saved = config.defaultModels[action.provider], !saved.isEmpty { return (saved, .savedDefault) }
         switch action.provider {
         case .openAI, .anthropic, .gemini:
             log.notice("no model set, listing models for \(action.provider.rawValue, privacy: .public)")
@@ -261,10 +303,11 @@ public final class ActionRunner {
             guard let picked = DefaultModelPicker.pick(for: action.provider, models: models) else {
                 throw LLMError.noModelSelected
             }
-            return (picked, true)
+            log.notice("chosen default model: \(picked, privacy: .public)")
+            return (picked, .picked)
         case .custom:
             log.notice("no model set for custom provider, sending an empty model")
-            return ("", false)
+            return ("", .action)
         case .lmStudio:
             log.notice("no model set for LM Studio")
             throw LLMError.noModelSelected

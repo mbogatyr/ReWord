@@ -29,6 +29,9 @@ public enum ProviderKind: String, Codable, CaseIterable, Sendable, CodingKeyRepr
         case .openAI, .anthropic, .gemini: true
         }
     }
+
+    /// OpenAI, Claude and Gemini: model lists we can choose a default from.
+    public var isCloud: Bool { needsAPIKey }
 }
 
 public struct Action: Codable, Identifiable, Equatable, Sendable {
@@ -107,6 +110,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
         defaultModels[kind] = model
         return true
     }
+
+    /// Stores `model` as the default if none is set, or (self-healing) if the default is still the
+    /// `replacing` model — never over a default the user changed in the meantime.
+    public mutating func setDefaultModel(_ model: String, for kind: ProviderKind, replacing previous: String?) -> Bool {
+        guard let previous, defaultModels[kind] == previous else {
+            return fillDefaultModelIfEmpty(model, for: kind)
+        }
+        guard !model.isEmpty else { return false }
+        defaultModels[kind] = model
+        return true
+    }
 }
 
 public enum Outcome: String, Codable, Sendable {
@@ -132,6 +146,17 @@ public struct HistoryEntry: Codable, Identifiable, Equatable, Sendable {
 }
 
 public enum ActionMigration {
+    /// The alias an earlier version stored as Gemini's default; it is dropped so the next run picks a
+    /// concrete model like every other provider. Anything the user typed (incl. other aliases) stays.
+    static let oldGeminiAlias = "gemini-flash-latest"
+
+    public static func dropAliasDefaults(_ models: [ProviderKind: String]) -> (models: [ProviderKind: String], changed: Bool) {
+        guard models[.gemini] == oldGeminiAlias else { return (models, false) }
+        var kept = models
+        kept[.gemini] = nil
+        return (kept, true)
+    }
+
     /// A model id containing "/" is an LM Studio name (`google/gemma-…`); it means nothing to OpenAI,
     /// Claude or Gemini, so it is reset to "" (provider default). Custom and LM Studio are left alone:
     /// OpenRouter-style ids legitimately contain "/".

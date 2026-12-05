@@ -110,9 +110,10 @@ final class AppModel {
             },
             settings: { box.model?.settings ?? AppSettings() },
             record: { entry in box.model?.record(entry) },
-            rememberDefaultModel: { kind, model in
+            rememberDefaultModel: { kind, model, replacing in
                 // Never overwrite a default the user set while the run was in flight.
-                guard let appModel = box.model, appModel.settings.fillDefaultModelIfEmpty(model, for: kind) else { return }
+                guard let appModel = box.model,
+                      appModel.settings.setDefaultModel(model, for: kind, replacing: replacing) else { return }
                 appModel.saveSettings()
             })
         box.model = self
@@ -131,6 +132,13 @@ final class AppModel {
             case .started:
                 if self.settings.soundsEnabled { self.sounds.play(for: event) }
             }
+        }
+
+        // Floating aliases (gemini-flash-latest) give way to a concrete model chosen on the next run.
+        let aliasFree = ActionMigration.dropAliasDefaults(settings.defaultModels)
+        if aliasFree.changed {
+            settings.defaultModels = aliasFree.models
+            saveSettings()
         }
 
         let migrated = ActionMigration.resetForeignModels(actions)
@@ -308,8 +316,8 @@ final class AppModel {
         return try await makeProvider(kind).listModels().map(\.id)
     }
 
-    /// After a successful «Проверить»: fills an empty default model from the list it fetched,
-    /// via `DefaultModelPicker` (no second request).
+    /// After a successful «Проверить»: fills an empty default model from the list it fetched
+    /// (no second request).
     func suggestDefaultModel(for kind: ProviderKind, from models: [ModelInfo]) {
         guard let pick = DefaultModelPicker.pick(for: kind, models: models),
               settings.fillDefaultModelIfEmpty(pick, for: kind) else { return }

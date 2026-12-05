@@ -6,6 +6,10 @@ public enum UserMessages {
     public static let copied = L10n.string("Результат скопирован в буфер обмена")
     public static let accessibilityMissing = L10n.string("Нет доступа к Универсальному доступу — выдайте его в меню ReWord")
 
+    public static func modelReplaced(provider: ProviderKind, old: String, new: String) -> String {
+        L10n.string("\(provider.displayName): модель \(old) больше недоступна, теперь используется \(new)")
+    }
+
     public static func corruptFile(_ savedAs: String) -> String {
         L10n.string("Файл настроек ReWord повреждён и сохранён как \(savedAs); загружены значения по умолчанию")
     }
