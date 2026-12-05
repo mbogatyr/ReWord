@@ -1312,6 +1312,22 @@
           }
         }
       }
+    },
+    "По умолчанию — не выбрана" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По умолчанию — не выбрана"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default — not selected"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

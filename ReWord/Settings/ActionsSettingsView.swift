@@ -139,6 +139,10 @@ private struct ActionEditor: View {
         if let name = model.settings.defaultModels[action.provider], !name.isEmpty {
             return String(localized: "По умолчанию — \(name)")
         }
+        // LM Studio and custom servers have no auto-pick: an empty default stays empty.
+        if action.provider == .lmStudio || action.provider == .custom {
+            return String(localized: "По умолчанию — не выбрана")
+        }
         return String(localized: "По умолчанию — выберется при первом запуске")
     }
 

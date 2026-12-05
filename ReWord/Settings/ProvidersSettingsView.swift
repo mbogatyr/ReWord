@@ -144,9 +144,9 @@ private struct ProviderRow: View {
         status = String(localized: "Проверяю…")
         Task {
             do {
-                let n = try await model.checkProvider(kind)
-                status = String(localized: "✓ Доступно моделей: \(n)")
-                await model.suggestDefaultModel(for: kind)
+                let list = try await model.checkProvider(kind)
+                status = String(localized: "✓ Доступно моделей: \(list.count)")
+                model.suggestDefaultModel(for: kind, from: list)
             } catch {
                 status = UserMessages.text(for: error, provider: kind)
             }

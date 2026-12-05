@@ -12,7 +12,7 @@ struct MenuContent: View {
         }
         if let error = model.lastError {
             Menu("⚠ \(truncated(error.message))") {
-                Text(error.message)
+                Text(clipped(error.message, to: 250))
                 Divider()
                 Button("Скопировать текст ошибки") { copy(error.message) }
                 Button("Скрыть") { model.dismissLastError() }
@@ -78,8 +78,12 @@ struct MenuContent: View {
     }
 
     private func truncated(_ message: String) -> String {
-        let oneLine = message.split(whereSeparator: \.isNewline).joined(separator: " ")
-        return oneLine.count > 50 ? String(oneLine.prefix(50)) + "…" : oneLine
+        clipped(message.split(whereSeparator: \.isNewline).joined(separator: " "), to: 50)
+    }
+
+    /// At most `limit` characters plus "…"; the copy button still copies the full text.
+    private func clipped(_ text: String, to limit: Int) -> String {
+        text.count > limit ? String(text.prefix(limit)) + "…" : text
     }
 
     private func title(for e: HistoryEntry) -> String {

@@ -140,7 +140,11 @@ final class AppModel {
         }
         if needsSeedSave { saveActions() }
         if needsHistorySave { persist { try historyStore.save(history) } }
-        if !damaged.isEmpty { notifier.notify(UserMessages.corruptFile(damaged.joined(separator: ", "))) }
+        if !damaged.isEmpty {
+            let message = UserMessages.corruptFile(damaged.joined(separator: ", "))
+            notifier.notify(message)
+            reportFailure(message)
+        }
         syncHotkeys()
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.refreshAccessibility() }
@@ -191,13 +195,15 @@ final class AppModel {
         if settingsSaveTask != nil { settingsSaveTask?.cancel(); settingsSaveTask = nil; saveSettings() }
     }
 
-    /// Logs a persistence failure and tells the user once per session.
+    /// Logs a persistence failure and tells the user (notification + error menu item) once per session.
     private func persist(_ op: () throws -> Void) {
         do { try op() } catch {
             log.error("save failed: \(error.localizedDescription, privacy: .public)")
             if !saveErrorNotified {
                 saveErrorNotified = true
-                notifier.notify(String(localized: "Не удалось сохранить настройки ReWord: \(error.localizedDescription)"))
+                let message = String(localized: "Не удалось сохранить настройки ReWord: \(error.localizedDescription)")
+                notifier.notify(message)
+                reportFailure(message)
             }
         }
     }
@@ -302,19 +308,18 @@ final class AppModel {
         return try await makeProvider(kind).listModels().map(\.id)
     }
 
-    /// After a successful «Проверить»: fills an empty default model via `DefaultModelPicker`.
-    func suggestDefaultModel(for kind: ProviderKind) async {
-        guard settings.defaultModels[kind]?.isEmpty ?? true else { return }
-        guard let models = try? await makeProvider(kind).listModels(),
-              let pick = DefaultModelPicker.pick(for: kind, models: models),
+    /// After a successful «Проверить»: fills an empty default model from the list it fetched,
+    /// via `DefaultModelPicker` (no second request).
+    func suggestDefaultModel(for kind: ProviderKind, from models: [ModelInfo]) {
+        guard let pick = DefaultModelPicker.pick(for: kind, models: models),
               settings.fillDefaultModelIfEmpty(pick, for: kind) else { return }
         saveSettings()
     }
 
-    /// «Проверить»: number of models the endpoint lists over HTTP. Never runs `lms`.
-    func checkProvider(_ kind: ProviderKind) async throws -> Int {
+    /// «Проверить»: the models the endpoint lists over HTTP. Never runs `lms`.
+    func checkProvider(_ kind: ProviderKind) async throws -> [ModelInfo] {
         do {
-            return try await makeProvider(kind).listModels().count
+            return try await makeProvider(kind).listModels()
         } catch LLMError.network where kind == .lmStudio {
             throw LMStudioError.serverNotRunning
         }
@@ -398,7 +403,11 @@ final class AppModel {
     private func runLM(_ op: @escaping @MainActor (LMStudioManager) async throws -> Void) {
         Task {
             do { try await op(lmStudio) }
-            catch { notifier.notify(UserMessages.text(for: error, provider: .lmStudio)) }
+            catch {
+                let message = UserMessages.text(for: error, provider: .lmStudio)
+                notifier.notify(message)
+                reportFailure(message)
+            }
             await refreshLMStudio()
         }
     }
