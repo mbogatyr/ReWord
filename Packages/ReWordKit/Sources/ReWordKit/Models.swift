@@ -67,13 +67,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var lmsPath: String
     public var lmIdleMinutes: Int
     public var soundsEnabled: Bool
+    /// How many history entries to keep; one of `HistoryLog.limitOptions` (0 = don't keep).
+    public var historyLimit: Int
 
-    public init(baseURLs: [ProviderKind: URL] = [:], longTextThreshold: Int = 20_000, lmsPath: String = "~/.lmstudio/bin/lms", lmIdleMinutes: Int = 15, soundsEnabled: Bool = true) {
+    public init(baseURLs: [ProviderKind: URL] = [:], longTextThreshold: Int = 20_000, lmsPath: String = "~/.lmstudio/bin/lms", lmIdleMinutes: Int = 15, soundsEnabled: Bool = true, historyLimit: Int = HistoryLog.defaultLimit) {
         self.baseURLs = baseURLs
         self.longTextThreshold = longTextThreshold
         self.lmsPath = lmsPath
         self.lmIdleMinutes = lmIdleMinutes
         self.soundsEnabled = soundsEnabled
+        self.historyLimit = HistoryLog.sanitized(historyLimit)
     }
 
     /// Lenient: any missing field falls back to its default, so adding a field never invalidates an old settings.json.
@@ -85,6 +88,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         lmsPath = try c.decodeIfPresent(String.self, forKey: .lmsPath) ?? d.lmsPath
         lmIdleMinutes = try c.decodeIfPresent(Int.self, forKey: .lmIdleMinutes) ?? d.lmIdleMinutes
         soundsEnabled = try c.decodeIfPresent(Bool.self, forKey: .soundsEnabled) ?? d.soundsEnabled
+        historyLimit = HistoryLog.sanitized(try c.decodeIfPresent(Int.self, forKey: .historyLimit) ?? d.historyLimit)
     }
 
     public func baseURL(for kind: ProviderKind) -> URL? {

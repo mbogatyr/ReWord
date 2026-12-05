@@ -59,7 +59,11 @@ final class AppModel {
         }
         let loadedSettings = load(settingsStore) ?? AppSettings()
         settings = loadedSettings
-        history = load(historyStore) ?? HistoryLog()
+        var loadedHistory = load(historyStore) ?? HistoryLog()
+        let storedCount = loadedHistory.entries.count
+        loadedHistory.trim(to: loadedSettings.historyLimit)
+        let needsHistorySave = loadedHistory.entries.count != storedCount
+        history = loadedHistory
         var needsSeedSave = false
         if let saved = load(actionsStore) {
             actions = saved
@@ -108,6 +112,7 @@ final class AppModel {
         }
 
         if needsSeedSave { saveActions() }
+        if needsHistorySave { persist { try historyStore.save(history) } }
         if !damaged.isEmpty { notifier.notify(UserMessages.corruptFile(damaged.joined(separator: ", "))) }
         syncHotkeys()
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
@@ -274,8 +279,16 @@ final class AppModel {
     // MARK: History
 
     func record(_ e: HistoryEntry) {
-        history.append(e)
+        guard settings.historyLimit > 0 else { return }
+        history.append(e, limit: settings.historyLimit)
         persist { try historyStore.save(history) }
+    }
+
+    /// Applies a changed history limit at once: older entries beyond it are deleted from disk.
+    func applyHistoryLimit() {
+        let before = history.entries.count
+        history.trim(to: settings.historyLimit)
+        if history.entries.count != before { persist { try historyStore.save(history) } }
     }
 
     func clearHistory() {

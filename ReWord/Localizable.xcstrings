@@ -113,6 +113,22 @@
         }
       }
     },
+    "Все сохранённые замены будут удалены без возможности восстановления." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все сохранённые замены будут удалены без возможности восстановления."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All saved replacements will be permanently deleted."
+          }
+        }
+      }
+    },
     "Выберите действие" : {
       "localizations" : {
         "en" : {
@@ -465,6 +481,22 @@
         }
       }
     },
+    "Не хранить" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не хранить"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don't keep"
+          }
+        }
+      }
+    },
     "Неверный адрес" : {
       "localizations" : {
         "en" : {
@@ -625,6 +657,22 @@
         }
       }
     },
+    "Очистить" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        }
+      }
+    },
     "Очистить историю" : {
       "localizations" : {
         "en" : {
@@ -637,6 +685,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Очистить историю"
+          }
+        }
+      }
+    },
+    "Очистить историю?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить историю?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear history?"
+          }
+        }
+      }
+    },
+    "Очистить…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear…"
           }
         }
       }
@@ -669,6 +749,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Подтверждать тексты длиннее %lld символов"
+          }
+        }
+      }
+    },
+    "Последние %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последние %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last %lld"
           }
         }
       }

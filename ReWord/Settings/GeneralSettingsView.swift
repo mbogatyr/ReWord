@@ -7,6 +7,7 @@ struct GeneralSettingsView: View {
     @State private var launchAtLogin = LoginItem.isEnabled
     @State private var loginError: String?
     @State private var language = LanguagePreference.current
+    @State private var confirmClearHistory = false
 
     var body: some View {
         Form {
@@ -19,6 +20,21 @@ struct GeneralSettingsView: View {
                     Spacer()
                     Button("Перезапустить сейчас") { Relauncher.relaunch(beforeTerminating: model.flushPendingEdits) }
                 }
+            }
+            HStack {
+                Picker("История", selection: $model.settings.historyLimit) {
+                    ForEach(HistoryLog.limitOptions, id: \.self) { limit in
+                        historyLabel(limit).tag(limit)
+                    }
+                }
+                Button("Очистить…") { confirmClearHistory = true }
+                    .disabled(model.history.entries.isEmpty)
+            }
+            .confirmationDialog("Очистить историю?", isPresented: $confirmClearHistory) {
+                Button("Очистить", role: .destructive) { model.clearHistory() }
+                Button("Отмена", role: .cancel) {}
+            } message: {
+                Text("Все сохранённые замены будут удалены без возможности восстановления.")
             }
             Toggle("Запускать при входе", isOn: Binding(
                 get: { launchAtLogin },
@@ -54,6 +70,10 @@ struct GeneralSettingsView: View {
         .formStyle(.grouped)
         .onChange(of: model.settings.longTextThreshold) { _, _ in model.scheduleSettingsSave() }
         .onChange(of: model.settings.soundsEnabled) { _, _ in model.scheduleSettingsSave() }
+        .onChange(of: model.settings.historyLimit) { _, _ in
+            model.applyHistoryLimit()
+            model.scheduleSettingsSave()
+        }
         .onChange(of: language) { _, new in LanguagePreference.set(new) }
         .onDisappear { model.flushPendingEdits() }
         .onAppear { refreshLogin(requested: nil); model.refreshAccessibility() }
@@ -67,6 +87,10 @@ struct GeneralSettingsView: View {
             launchAtLogin = requested ?? LoginItem.isEnabled
             loginError = nil
         }
+    }
+
+    private func historyLabel(_ limit: Int) -> Text {
+        limit == 0 ? Text("Не хранить") : Text("Последние \(limit)")
     }
 
     /// «Русский» and «English» are shown as-is in every interface language.

@@ -17,18 +17,20 @@ struct MenuContent: View {
         }
         Divider()
 
-        Menu("История") {
-            if model.history.entries.isEmpty {
-                Text("Пусто")
-            } else {
-                ForEach(model.history.entries) { entry in
-                    Menu(title(for: entry)) {
-                        Button("Скопировать результат") { copy(entry.result) }
-                        Button("Скопировать оригинал") { copy(entry.original) }
+        if model.settings.historyLimit > 0 {
+            Menu("История") {
+                if model.history.entries.isEmpty {
+                    Text("Пусто")
+                } else {
+                    ForEach(model.history.entries) { entry in
+                        Menu(title(for: entry)) {
+                            Button("Скопировать результат") { copy(entry.result) }
+                            Button("Скопировать оригинал") { copy(entry.original) }
+                        }
                     }
+                    Divider()
+                    Button("Очистить историю") { model.clearHistory() }
                 }
-                Divider()
-                Button("Очистить историю") { model.clearHistory() }
             }
         }
 
