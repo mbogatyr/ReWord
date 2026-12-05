@@ -12,6 +12,7 @@ import SwiftUI
 struct StatusIcon: View {
     let model: AppModel
     @State private var animator = StatusIconAnimator()
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         Image(nsImage: animator.image)
@@ -20,6 +21,12 @@ struct StatusIcon: View {
             }
             .onChange(of: model.errorFlashToken) {
                 animator.flash()
+            }
+            // The label lives as long as the status item (even when the menu bar hides it), so it is
+            // the one always-present view that can open the Settings scene.
+            .onReceive(NotificationCenter.default.publisher(for: .reWordReopened)) { _ in
+                NSApp.activate()
+                openSettings()
             }
     }
 }

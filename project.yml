@@ -34,10 +34,14 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.reword.app
+        # ReWord/Assets.xcassets; redraw with `swift scripts/make-app-icon.swift`.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         MACOSX_DEPLOYMENT_TARGET: "26.0"
         SWIFT_VERSION: "6.0"
         ENABLE_APP_SANDBOX: NO
-        ENABLE_HARDENED_RUNTIME: NO
+        # Blocks injected libraries (DYLD_INSERT_LIBRARIES, unsigned dylibs) that would inherit
+        # ReWord's Accessibility grant and Keychain access.
+        ENABLE_HARDENED_RUNTIME: YES
         GENERATE_INFOPLIST_FILE: NO
         # Emit .stringsdata for ReWord/Localizable.xcstrings (string extraction).
         SWIFT_EMIT_LOC_STRINGS: YES
