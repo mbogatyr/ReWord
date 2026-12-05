@@ -81,6 +81,22 @@
         }
       }
     },
+    "OpenAI-совместимый провайдер" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI-compatible provider"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OpenAI-совместимый провайдер"
+          }
+        }
+      }
+    },
     "ReWord может работать с моделями прямо на вашем Mac: без платных API-ключей, и текст никуда не отправляется. Для этого установите LM Studio и скачайте в ней модель, например Gemma 4 E4B. Затем выберите её ниже как модель по умолчанию. Автоматический запуск сервера LM Studio и загрузку нужной модели ReWord берёт на себя." : {
       "localizations" : {
         "en" : {
@@ -157,6 +173,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Без названия"
+          }
+        }
+      }
+    },
+    "Бесплатные API-ключи можно получить здесь:" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get free API keys here:"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Бесплатные API-ключи можно получить здесь:"
           }
         }
       }

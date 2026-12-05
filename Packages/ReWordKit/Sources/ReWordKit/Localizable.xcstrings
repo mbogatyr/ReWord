@@ -433,18 +433,18 @@
         }
       }
     },
-    "Свой (OpenAI-совместимый)": {
+    "Свой провайдер": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Свой (OpenAI-совместимый)"
+            "value": "Свой провайдер"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Custom (OpenAI-compatible)"
+            "value": "Custom provider"
           }
         }
       }

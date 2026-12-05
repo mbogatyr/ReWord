@@ -25,7 +25,7 @@ import Foundation
     #expect(ProviderKind.lmStudio.needsAPIKey == false)
     #expect(ProviderKind.custom.needsAPIKey == false)
     #expect(ProviderKind.openAI.needsAPIKey == true)
-    #expect(ProviderKind.custom.displayName == L10n.string("Свой (OpenAI-совместимый)"))
+    #expect(ProviderKind.custom.displayName == L10n.string("Свой провайдер"))
 }
 
 @Test func settingsDecodeEmptyObjectToDefaults() throws {

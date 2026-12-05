@@ -86,24 +86,14 @@ private struct ProviderDetail: View {
 
     var body: some View {
         Section {
-            LabeledContent(kind.needsAPIKey ? "API-ключ" : "API-ключ (необязательно)") {
-                // Half the row at most: a long key shows as a short row of dots, not a full line.
-                SecureField(kind.needsAPIKey ? "API-ключ" : "API-ключ (необязательно)", text: $key)
-                    .labelsHidden()
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 210)
-                    .disabled(!keyLoaded)
-                    .focused($keyFocused)
-                    .onSubmit(commitKey)
-                    .onChange(of: keyFocused) { _, f in if !f { commitKey() } }
+            // The custom provider is defined by its address; its key is optional, so it comes second.
+            if kind == .custom {
+                addressRows
+                keyRows
+            } else {
+                keyRows
+                addressRows
             }
-            if let keyError { Text(keyError).font(.caption).foregroundStyle(.red) }
-            // The real address (the default included), as on the LM Studio tab.
-            TextField("Адрес", text: $urlText, prompt: Text(verbatim: "https://…/v1"))
-                .focused($urlFocused)
-                .onSubmit(commitURL)
-                .onChange(of: urlFocused) { _, f in if !f { commitURL() } }
-            if urlInvalid { Text("Неверный адрес").font(.caption).foregroundStyle(.red) }
             HStack(alignment: .firstTextBaseline) {
                 if checking { ProgressView().controlSize(.small) }
                 Text(status)
@@ -113,6 +103,8 @@ private struct ProviderDetail: View {
                 Spacer()
                 Button("Проверить") { check() }.disabled(checking)
             }
+        } header: {
+            if kind == .custom { Text("OpenAI-совместимый провайдер") }
         }
         .task {
             // Off the main actor: the read may wait on a Keychain prompt. A failed read leaves the
@@ -143,6 +135,33 @@ private struct ProviderDetail: View {
                              load: { try await model.listModels(for: $0) })
             }
         }
+        if kind == .custom {
+            Section { FreeRoutersNote() }
+        }
+    }
+
+    @ViewBuilder private var keyRows: some View {
+        LabeledContent(kind.needsAPIKey ? "API-ключ" : "API-ключ (необязательно)") {
+            // Half the row at most: a long key shows as a short row of dots, not a full line.
+            SecureField(kind.needsAPIKey ? "API-ключ" : "API-ключ (необязательно)", text: $key)
+                .labelsHidden()
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 210)
+                .disabled(!keyLoaded)
+                .focused($keyFocused)
+                .onSubmit(commitKey)
+                .onChange(of: keyFocused) { _, f in if !f { commitKey() } }
+        }
+        if let keyError { Text(keyError).font(.caption).foregroundStyle(.red) }
+    }
+
+    @ViewBuilder private var addressRows: some View {
+        // The real address (the default included), as on the LM Studio tab.
+        TextField("Адрес", text: $urlText, prompt: Text(verbatim: "https://…/v1"))
+            .focused($urlFocused)
+            .onSubmit(commitURL)
+            .onChange(of: urlFocused) { _, f in if !f { commitURL() } }
+        if urlInvalid { Text("Неверный адрес").font(.caption).foregroundStyle(.red) }
     }
 
     private func commitKey() {
@@ -180,6 +199,27 @@ private struct ProviderDetail: View {
             } catch {
                 status = UserMessages.text(for: error, provider: kind)
                 checking = false
+            }
+        }
+    }
+}
+
+/// Under the custom provider: routers that give free API keys.
+private struct FreeRoutersNote: View {
+    private static let routers = [
+        ("OpenRouter", "https://openrouter.ai"),
+        ("Token Harbor", "https://tokenharbor.ai"),
+        ("OrcaRouter", "https://orcarouter.ai"),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Бесплатные API-ключи можно получить здесь:")
+                .foregroundStyle(.secondary)
+            HStack(spacing: 16) {
+                ForEach(Self.routers, id: \.0) { name, site in
+                    Link(name, destination: URL(string: site)!)
+                }
             }
         }
     }

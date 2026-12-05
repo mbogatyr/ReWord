@@ -9,7 +9,7 @@ public enum ProviderKind: String, Codable, CaseIterable, Sendable, CodingKeyRepr
         case .anthropic: "Claude"
         case .gemini: "Gemini"
         case .lmStudio: "LM Studio"
-        case .custom: L10n.string("Свой (OpenAI-совместимый)")
+        case .custom: L10n.string("Свой провайдер")
         }
     }
 
