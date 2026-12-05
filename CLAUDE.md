@@ -19,6 +19,7 @@ xcodebuild -project ReWord.xcodeproj -scheme ReWord -configuration Debug -derive
 python3 scripts/check-translations.py          # reads .stringsdata from build/; use --build-dir for another path
 pkill -x ReWord; open build/Build/Products/Debug/ReWord.app
 scripts/make-release.sh      # Release DMG + .sha256 into dist/ (gitignored)
+scripts/verify-release.sh    # independent checks of dist/ReWord.dmg; /release runs both and reports
 ```
 
 - Release builds go through `scripts/make-release.sh`: universal, `CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO` (Xcode otherwise adds `get-task-allow` with a development certificate), DMG window laid out by Finder via AppleScript over a background from `scripts/make-dmg-background.swift` (540×380 pt, icons centred at (140, 200) and (400, 200): keep both scripts in sync), temporary app copies unregistered from LaunchServices afterwards (stale copies with the same bundle id gave notifications a blank icon). Not notarized without a Developer ID.

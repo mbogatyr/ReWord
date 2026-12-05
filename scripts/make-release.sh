@@ -25,6 +25,19 @@ STAGE="$WORK/stage"
 MNT="$WORK/mnt"
 RW_VOLUME=""   # the writable image's mount point while Finder lays it out
 
+# Unregisters every ReWord.app record whose path is gone (ejected volumes, deleted temp copies).
+# Finder and Spotlight may register a mounted volume asynchronously, after an explicit
+# `lsregister -u`, so this runs last. Stale records give notifications a blank icon.
+sweep_stale_records() {
+    local path
+    while IFS= read -r path; do
+        if [[ ! -e "$path" ]]; then
+            "$LSREGISTER" -u "$path" 2>/dev/null || true
+            echo "$path"
+        fi
+    done < <("$LSREGISTER" -dump 2>/dev/null | sed -n 's/^path: *\(.*ReWord\.app\) (0x[0-9a-f]*)$/\1/p' | sort -u)
+}
+
 cleanup() {
     hdiutil detach "$MNT" -quiet 2>/dev/null || true
     if [[ -n "$RW_VOLUME" ]]; then
@@ -39,6 +52,8 @@ cleanup() {
     rm -rf "$WORK"
     # SwiftPM leaves lock files named after the derived-data path next to the work folder.
     rm -f "$(dirname "$WORK")"/*"$(basename "$WORK")"*
+    sleep 1
+    sweep_stale_records >/dev/null
 }
 trap cleanup EXIT
 
