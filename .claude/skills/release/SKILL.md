@@ -1,14 +1,16 @@
 ---
 name: release
-description: Build the ReWord release DMG with scripts/make-release.sh, verify it with scripts/verify-release.sh and report the result. Only when the user types /release.
+description: Build the ReWord release DMG with scripts/make-release.sh, verify it with scripts/verify-release.sh, report the result and, after the user confirms, publish it as a GitHub release with scripts/publish-release.sh. Only when the user types /release.
 disable-model-invocation: true
-allowed-tools: Bash(scripts/make-release.sh), Bash(scripts/verify-release.sh), Bash(git status:*), Bash(git log:*), Bash(git rev-parse:*)
+allowed-tools: Bash(scripts/make-release.sh), Bash(scripts/verify-release.sh), Bash(scripts/publish-release.sh --check), Bash(git status:*), Bash(git log:*), Bash(git rev-parse:*)
 ---
 
-# /release — build, verify and report the release DMG
+# /release — build, verify, report and publish the release DMG
 
-Talk to the user in Russian (project rule). Do not commit, push, upload or publish anything: this
-command only produces `dist/ReWord.dmg` and `dist/ReWord.dmg.sha256` (gitignored).
+Talk to the user in Russian (project rule). This command produces `dist/ReWord.dmg`,
+`dist/ReWord.dmg.sha256` and `dist/ReWord.dmg.commit` (gitignored) and may publish them as a
+GitHub release, only after the user says yes in chat (step 5). Never commit or push, and never
+change the version: those are the user's calls.
 
 ## 1. Note what is being released
 
@@ -59,3 +61,25 @@ A short message in Russian:
 
 Say plainly what was not checked: the DMG was not opened on another Mac, and the window's look
 is not checked visually.
+
+If the build or the verification failed, stop after the report.
+
+## 5. Publish to GitHub (only after a yes)
+
+Run `scripts/publish-release.sh --check`. It changes nothing: it checks that the tree is clean,
+the DMG was built from a clean HEAD, HEAD is pushed to origin/main, the DMG version matches
+`project.yml` and the tag `v<version>` is free, then prints the release notes.
+
+- `RESULT: … check(s) failed` — explain each `FAIL:` line with the fix and stop: uncommitted
+  changes → commit, push and run /release again; HEAD not on origin/main → push main; tag
+  already exists → raise `CFBundleShortVersionString` in `project.yml` (ask the user for the
+  number, do not pick it), commit, push, run /release again. Do not publish.
+- `RESULT: ready to publish v<version>` — show the release notes and ask in chat, each time:
+  «Опубликовать ReWord <version> на GitHub (тег v<version>)?» Publishing is public and
+  outward-facing: an earlier yes, in this or another run, does not count.
+
+On a clear yes, run `scripts/publish-release.sh` (no flag). It checks again, creates the tag on
+the built commit and the release with `ReWord.dmg` and `ReWord.dmg.sha256`, then checks that the
+tag points to HEAD and that GitHub's digest of the uploaded DMG matches. Report the release URL
+and the result. If `gh release create` failed, quote the error and say whether a partial release
+or tag may exist on GitHub; do not delete anything there yourself.

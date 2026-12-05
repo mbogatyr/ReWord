@@ -1,7 +1,9 @@
 #!/bin/bash
 # Builds a Release ReWord.app and packs it for download from a website:
 #   dist/ReWord.dmg and dist/ReWord.dmg.sha256 (no version in the names or the window title:
-#   the download link and the DMG window stay the same from release to release).
+#   the download link and the DMG window stay the same from release to release), plus
+#   dist/ReWord.dmg.commit: the commit it was built from and whether the tree was dirty
+#   (scripts/publish-release.sh refuses a DMG that isn't built from a clean HEAD).
 #
 # The DMG window shows the app, an Applications link and a background with an arrow between
 # them (scripts/make-dmg-background.swift). Finder lays the window out through AppleScript, so
@@ -70,6 +72,10 @@ if [[ -e "/Volumes/$VOLUME" ]]; then
     echo "error: a volume named $VOLUME is mounted; eject it first" >&2
     exit 1
 fi
+
+# Recorded before the build: xcodegen rewrites tracked files such as ReWord/Info.plist.
+COMMIT=$(git rev-parse HEAD)
+[[ -n "$(git status --porcelain)" ]] && DIRTY=yes || DIRTY=no
 
 echo "==> Building Release"
 xcodegen generate --quiet
@@ -148,7 +154,7 @@ hdiutil detach "$RW_VOLUME" -quiet
 "$LSREGISTER" -u "$RW_VOLUME/ReWord.app" 2>/dev/null || true
 RW_VOLUME=""
 
-rm -f "$DMG" "$DMG.sha256"
+rm -f "$DMG" "$DMG.sha256" "$DMG.commit"
 hdiutil convert "$WORK/rw.dmg" -format UDZO -imagekey zlib-level=9 -ov -quiet -o "$DMG"
 if [[ -n "$AUTHORITY" ]]; then
     codesign --sign "$AUTHORITY" --timestamp=none "$DMG"
@@ -163,6 +169,7 @@ done
 hdiutil detach "$MNT" -quiet
 
 (cd dist && shasum -a 256 ReWord.dmg > ReWord.dmg.sha256)
+printf 'commit %s\ndirty %s\n' "$COMMIT" "$DIRTY" > "$DMG.commit"
 
 echo
 echo "Done: $DMG ($(du -h "$DMG" | cut -f1 | tr -d ' '))"
@@ -170,6 +177,7 @@ echo "  version   $VERSION ($BUILD)"
 echo "  archs     $ARCHS"
 echo "  signed    ${AUTHORITY:-ad hoc}"
 echo "  sha256    $(cut -d' ' -f1 "$DMG.sha256")"
+echo "  commit    $(git rev-parse --short "$COMMIT")$([[ "$DIRTY" == yes ]] && echo ' + uncommitted changes')"
 if [[ "$AUTHORITY" != Developer\ ID\ Application:* ]]; then
     echo "  note      not notarized: first launch needs System Settings → Privacy & Security → Open Anyway"
 fi

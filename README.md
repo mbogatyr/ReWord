@@ -87,7 +87,11 @@ scripts/make-release.sh
 
 builds a universal Release app and writes `dist/ReWord.dmg` with `dist/ReWord.dmg.sha256` (no version in the file names or the DMG window title); `dist/` is gitignored. The DMG window shows the app, an Applications link and a trail of sparkles between them (drawn by `scripts/make-dmg-background.swift`). Finder lays the window out through AppleScript, so the first run asks to let the terminal control Finder. The version comes from `CFBundleShortVersionString` in `project.yml`. The app is signed as set in `Config/Signing*.xcconfig`, with the Hardened Runtime and without the debugging entitlement.
 
-`scripts/verify-release.sh` checks the result independently (checksum, signatures, Hardened Runtime, architectures, DMG contents). In Claude Code, `/release` runs both and reports the result.
+`scripts/verify-release.sh` checks the result independently (checksum, signatures, Hardened Runtime, architectures, DMG contents).
+
+`scripts/publish-release.sh` publishes the DMG as a GitHub release: tag `v<version>` on the commit the DMG was built from, with `ReWord.dmg` and `ReWord.dmg.sha256` attached and release notes built from the commit subjects since the previous tag. It refuses unless the tree is clean, the DMG was built from that clean commit, the commit is pushed to `origin/main` and the tag is free (raise `CFBundleShortVersionString` for a new release). `--check` runs the checks and prints the notes without publishing.
+
+In Claude Code, `/release` builds, verifies, reports and, after you confirm, publishes.
 
 Without a Developer ID certificate the build isn't notarized, so on first launch macOS refuses to open it: open it from System Settings → Privacy & Security → Open Anyway.
 

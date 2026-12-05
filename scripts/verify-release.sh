@@ -74,6 +74,13 @@ echo "size      $(du -h "$DMG" | cut -f1 | tr -d ' ')"
 echo "sha256    $(cut -d' ' -f1 "$DMG.sha256" 2>/dev/null)"
 echo "signed    ${AUTHORITY:-ad hoc}"
 echo "built     $(stat -f '%Sm' -t '%Y-%m-%d %H:%M' "$DMG")"
+if [[ -f "$DMG.commit" ]]; then
+    COMMIT=$(awk '$1 == "commit" { print $2 }' "$DMG.commit")
+    DIRTY=$(awk '$1 == "dirty" { print $2 }' "$DMG.commit")
+    echo "commit    ${COMMIT:0:7}$([[ "$DIRTY" == yes ]] && echo ' + uncommitted changes')"
+else
+    echo "note: $DMG.commit not found (built by an older make-release.sh)"
+fi
 if [[ "$AUTHORITY" == Developer\ ID\ Application:* ]]; then
     if xcrun stapler validate "$DMG" >/dev/null 2>&1; then echo "notarized yes"; else echo "notarized no (Developer ID, but no stapled ticket)"; fi
 else
