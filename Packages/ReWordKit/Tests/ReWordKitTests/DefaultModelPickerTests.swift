@@ -110,6 +110,25 @@ private func ids(_ list: [String]) -> [ModelInfo] { list.map { ModelInfo(id: $0)
         #expect(!ActionMigration.dropAliasDefaults([.custom: "mistral-small-latest"]).changed)
     }
 
+    @Test func aliasMigrationRunsOnlyOnce() throws {
+        var s = AppSettings(defaultModels: [.gemini: "gemini-flash-latest"])
+        #expect(ActionMigration.migrateAliasDefaultsOnce(&s))
+        #expect(s.defaultModels[.gemini] == nil)
+        // The user picks the alias on purpose afterwards; it survives relaunches (and a save/load).
+        s.defaultModels[.gemini] = "gemini-flash-latest"
+        var reloaded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+        #expect(!ActionMigration.migrateAliasDefaultsOnce(&reloaded))
+        #expect(reloaded.defaultModels[.gemini] == "gemini-flash-latest")
+    }
+
+    @Test func oldSettingsFileStillGetsTheAliasMigration() throws {
+        let old = Data(#"{"defaultModels":["gemini","gemini-flash-latest"]}"#.utf8)
+        var s = try JSONDecoder().decode(AppSettings.self, from: old)
+        #expect(!s.aliasDefaultsMigrated)
+        #expect(ActionMigration.migrateAliasDefaultsOnce(&s))
+        #expect(s.defaultModels[.gemini] == nil)
+    }
+
     @Test func setDefaultModelReplacesOnlyTheExpectedModel() {
         var s = AppSettings(defaultModels: [.anthropic: "old"])
         let replaced = s.setDefaultModel("new", for: .anthropic, replacing: "old")

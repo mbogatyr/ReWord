@@ -8,9 +8,9 @@ struct SettingsView: View {
             ActionsSettingsView(model: model)
                 .tabItem { Label("Действия", systemImage: "wand.and.sparkles") }
             ProvidersSettingsView(model: model)
-                .tabItem { Label("Провайдеры", systemImage: "key") }
+                .tabItem { Label("AI-провайдеры", systemImage: "cpu") }
             LMStudioSettingsView(model: model)
-                .tabItem { Label("LM Studio", systemImage: "desktopcomputer") }
+                .tabItem { Label { Text(verbatim: "LM Studio") } icon: { Image(nsImage: LMStudioGlyph.image) } }
             GeneralSettingsView(model: model)
                 .tabItem { Label("Общие", systemImage: "gearshape") }
         }

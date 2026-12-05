@@ -72,13 +72,6 @@ final class FakeNotifier: UserNotifying {
     func notify(_ body: String) { messages.append(body) }
 }
 
-@MainActor
-final class FakeConfirmer: LongTextConfirming {
-    var answer = true
-    var calls = 0
-    func confirmLongText(count: Int, returnFocusTo pid: pid_t) async -> Bool { calls += 1; return answer }
-}
-
 final class FakePreparer: LocalModelPreparing, @unchecked Sendable {
     private let lock = NSLock()
     private var _models: [String] = []
@@ -137,7 +130,6 @@ final class FakeProvider: LLMProvider, @unchecked Sendable {
 struct Harness {
     let bridge = FakeBridge()
     let notifier = FakeNotifier()
-    let confirmer = FakeConfirmer()
     let log = EventLog()
     let preparer: FakePreparer
     let provider: FakeProvider
@@ -159,7 +151,7 @@ struct Harness {
     }
     let factory = FactoryBox()
 
-    init(threshold: Int = 20_000, text: String = "Привет", bundleID: String? = "com.example.app", provider result: String = "ok", defaultModels: [ProviderKind: String] = [:], models: [ModelInfo] = []) {
+    init(maxLength: Int = 20_000, text: String = "Привет", bundleID: String? = "com.example.app", provider result: String = "ok", defaultModels: [ProviderKind: String] = [:], models: [ModelInfo] = []) {
         preparer = FakePreparer(log: log)
         provider = FakeProvider(log: log)
         bridge.selection = CapturedSelection(text: text, pid: 1, bundleID: bundleID)
@@ -169,14 +161,14 @@ struct Harness {
         let history = self.history
         let remembered = self.remembered
         runner = ActionRunner(
-            bridge: bridge, notifier: notifier, confirmer: confirmer, localModels: preparer,
+            bridge: bridge, notifier: notifier, localModels: preparer,
             makeProvider: { [factory] _ in
                 factory.calls += 1
                 if let gate = factory.gate { await gate.pass() }
                 if let error = factory.error { throw error }
                 return provider
             },
-            settings: { AppSettings(longTextThreshold: threshold, defaultModels: defaultModels) },
+            settings: { AppSettings(maxTextLength: maxLength, defaultModels: defaultModels) },
             record: { history.entries.append($0) },
             rememberDefaultModel: { remembered.entries.append(($0, $1, $2)) })
         let states = self.states
@@ -227,11 +219,10 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         #expect(h.events.seen == [.started, .failed(message: UserMessages.text(for: LLMError.unauthorized, provider: .anthropic))])
     }
 
-    @Test func declinedLongTextEmitsNothing() async {
-        let h = Harness(threshold: 5, text: "123456")
-        h.confirmer.answer = false
+    @Test func tooLongTextEmitsOnlyFailed() async {
+        let h = Harness(maxLength: 1_000, text: String(repeating: "я", count: 1_001))
         await h.runner.run(action())
-        #expect(h.events.seen.isEmpty)
+        #expect(h.events.seen == [.failed(message: UserMessages.textTooLong(1_001, limit: 1_000))])
     }
 
     @Test func cancelEmitsNoEndEvent() async {
@@ -266,14 +257,20 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         #expect(h.provider.calls == 0)
     }
 
-    @Test func longTextDeclinedSkipsProvider() async {
-        let h = Harness(threshold: 5, text: "123456")
-        h.confirmer.answer = false
+    @Test func tooLongTextIsNeverSent() async {
+        let h = Harness(maxLength: 1_000, text: String(repeating: "я", count: 1_001))
         await h.runner.run(action())
-        #expect(h.confirmer.calls == 1)
+        #expect(h.factory.calls == 0)
         #expect(h.provider.calls == 0)
-        #expect(h.notifier.messages.isEmpty)
+        #expect(h.history.entries.isEmpty)
+        #expect(h.notifier.messages == [UserMessages.textTooLong(1_001, limit: 1_000)])
         #expect(h.runner.state == .idle)
+    }
+
+    @Test func textAtTheLimitIsSent() async {
+        let h = Harness(maxLength: 1_000, text: String(repeating: "я", count: 1_000))
+        await h.runner.run(action())
+        #expect(h.provider.calls == 1)
     }
 
     @Test func focusChangedSavesToHistoryOnly() async {
@@ -519,9 +516,10 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
 @Suite @MainActor struct AsyncFactoryTests {
     @Test func providerIsMadeOncePerRun() async {
         let h = Harness(models: [ModelInfo(id: "gemini-2.5-flash")])
+        h.provider.script = [.success("gemini-2.5-flash")]
         await h.runner.run(action(.gemini, model: ""))
         #expect(h.factory.calls == 1)
-        #expect(h.provider.calls == 1)
+        #expect(h.provider.calls == 2) // the one question about the default model + the request
     }
 
     @Test func factoryErrorNotifies() async {
@@ -585,11 +583,12 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         #expect(h.remembered.entries.isEmpty)
     }
 
-    @Test func autoPickUsesTheRuleAndRemembersAfterSuccess() async {
+    @Test func autoPickAsksTheNewestModelAndRemembersAfterSuccess() async {
         let h = Harness(models: [ModelInfo(id: "gemini-2.5-flash"), ModelInfo(id: "gemini-3.0-pro")])
+        h.provider.script = [.success("gemini-2.5-flash")]
         await h.runner.run(action(.gemini, model: ""))
         #expect(h.provider.listCalls == 1)
-        #expect(h.provider.requests.map(\.model) == ["gemini-2.5-flash"])
+        #expect(h.provider.requests.map(\.model) == ["gemini-3.0-pro", "gemini-2.5-flash"])
         #expect(h.remembered.entries.count == 1)
         #expect(h.remembered.entries.first?.0 == .gemini)
         #expect(h.remembered.entries.first?.1 == "gemini-2.5-flash")
@@ -601,9 +600,10 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         let h = Harness(defaultModels: [.anthropic: "claude-haiku-4-5"],
                         models: [ModelInfo(id: "claude-haiku-4-5", created: Date(timeIntervalSince1970: 1)),
                                  ModelInfo(id: "claude-haiku-5-5", created: Date(timeIntervalSince1970: 2))])
-        h.provider.script = [.failure(LLMError.http(status: 404, message: "model not found"))]
+        h.provider.script = [.failure(LLMError.http(status: 404, message: "model not found")), .success("claude-haiku-5-5")]
         await h.runner.run(action(.anthropic, model: ""))
-        #expect(h.provider.requests.map(\.model) == ["claude-haiku-4-5", "claude-haiku-5-5"])
+        // The failed request, the question about a replacement, the retried request.
+        #expect(h.provider.requests.map(\.model) == ["claude-haiku-4-5", "claude-haiku-5-5", "claude-haiku-5-5"])
         #expect(h.remembered.entries.count == 1)
         #expect(h.remembered.entries.first?.1 == "claude-haiku-5-5")
         #expect(h.remembered.entries.first?.2 == "claude-haiku-4-5")
@@ -618,7 +618,8 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
                         models: [ModelInfo(id: "claude-haiku-4-5"), ModelInfo(id: "claude-haiku-5-5")])
         h.provider.result = .failure(gone)
         await h.runner.run(action(.anthropic, model: ""))
-        #expect(h.provider.requests.map(\.model) == ["claude-haiku-4-5", "claude-haiku-5-5"])  // one retry only
+        // Request, question (fails too → the rule decides), one retry only.
+        #expect(h.provider.requests.map(\.model) == ["claude-haiku-4-5", "claude-haiku-5-5", "claude-haiku-5-5"])
         #expect(h.remembered.entries.isEmpty)
         #expect(h.notifier.messages == [UserMessages.text(for: gone, provider: .anthropic, model: "claude-haiku-5-5")])
     }

@@ -35,7 +35,6 @@ final class AppModel {
 
     @ObservationIgnored private let actionsStore: JSONFileStore<[Action]>
     @ObservationIgnored private let settingsStore: JSONFileStore<AppSettings>
-    @ObservationIgnored private let historyStore: JSONFileStore<HistoryLog>
     @ObservationIgnored private var saveErrorNotified = false
     @ObservationIgnored private let log = Logger(subsystem: "com.reword.app", category: "persistence")
     @ObservationIgnored private var pollTask: Task<Void, Never>?
@@ -47,7 +46,6 @@ final class AppModel {
         let dir = AppPaths.supportDirectory
         actionsStore = JSONFileStore(url: dir.appendingPathComponent("actions.json"))
         settingsStore = JSONFileStore(url: dir.appendingPathComponent("settings.json"))
-        historyStore = JSONFileStore(url: dir.appendingPathComponent("history.json"))
 
         // A file that exists but can't be read is moved aside (never overwritten) and defaults are used.
         let log = self.log
@@ -68,11 +66,9 @@ final class AppModel {
         }
         let loadedSettings = load(settingsStore) ?? AppSettings()
         settings = loadedSettings
-        var loadedHistory = load(historyStore) ?? HistoryLog()
-        let storedCount = loadedHistory.entries.count
-        loadedHistory.trim(to: loadedSettings.historyLimit)
-        let needsHistorySave = loadedHistory.entries.count != storedCount
-        history = loadedHistory
+        // History lives in memory only: selected texts never reach the disk or backups.
+        history = HistoryLog()
+        Self.deleteStoredHistory(in: dir)
         var needsSeedSave = false
         if let saved = load(actionsStore) {
             actions = saved
@@ -101,7 +97,6 @@ final class AppModel {
         runner = ActionRunner(
             bridge: AXTextBridge(),
             notifier: notifier,
-            confirmer: LongTextConfirmer(),
             localModels: lm,
             makeProvider: { kind in
                 // The Keychain read may wait on a system prompt: keep it off the main actor.
@@ -134,12 +129,9 @@ final class AppModel {
             }
         }
 
-        // Floating aliases (gemini-flash-latest) give way to a concrete model chosen on the next run.
-        let aliasFree = ActionMigration.dropAliasDefaults(settings.defaultModels)
-        if aliasFree.changed {
-            settings.defaultModels = aliasFree.models
-            saveSettings()
-        }
+        // The old floating alias (gemini-flash-latest) gives way to a concrete model chosen on the
+        // next run — once; if the user picks the alias again later, it stays.
+        if ActionMigration.migrateAliasDefaultsOnce(&settings) { saveSettings() }
 
         let migrated = ActionMigration.resetForeignModels(actions)
         if migrated.changed {
@@ -147,7 +139,6 @@ final class AppModel {
             needsSeedSave = true
         }
         if needsSeedSave { saveActions() }
-        if needsHistorySave { persist { try historyStore.save(history) } }
         if !damaged.isEmpty {
             let message = UserMessages.corruptFile(damaged.joined(separator: ", "))
             notifier.notify(message)
@@ -293,16 +284,6 @@ final class AppModel {
         syncHotkeys()
     }
 
-    func duplicateAction(id: UUID) {
-        guard let i = actions.firstIndex(where: { $0.id == id }) else { return }
-        var copy = actions[i]
-        copy.id = UUID()
-        copy.name = String(localized: "\(copy.name) (копия)")
-        actions.insert(copy, at: i + 1)
-        saveActions()
-        syncHotkeys()
-    }
-
     // MARK: Providers (Settings)
 
     /// Model ids offered by a provider with the *current* settings and keychain key.
@@ -316,21 +297,32 @@ final class AppModel {
         return try await makeProvider(kind).listModels().map(\.id)
     }
 
-    /// After a successful «Проверить»: fills an empty default model from the list it fetched
-    /// (no second request).
-    func suggestDefaultModel(for kind: ProviderKind, from models: [ModelInfo]) {
-        guard let pick = DefaultModelPicker.pick(for: kind, models: models),
+    /// After a successful «Проверить»: fills an empty default model, chosen from the list it fetched
+    /// by asking the provider's newest model (`ModelAdvisor`).
+    /// After a successful «Проверить»: fills an empty cloud default by asking `provider` (the one the
+    /// check just made, so the Keychain isn't read twice). Bounded by `ModelAdvisor.defaultBudget`.
+    func suggestDefaultModel(for kind: ProviderKind, from models: [ModelInfo], using provider: any LLMProvider) async {
+        guard kind.isCloud, settings.defaultModels[kind]?.isEmpty ?? true,
+              let pick = try? await ModelAdvisor.chooseDefault(for: kind, models: models, provider: provider),
               settings.fillDefaultModelIfEmpty(pick, for: kind) else { return }
         saveSettings()
     }
 
-    /// «Проверить»: the models the endpoint lists over HTTP. Never runs `lms`.
-    func checkProvider(_ kind: ProviderKind) async throws -> [ModelInfo] {
+    /// «Проверить»: the models the endpoint lists over HTTP, and the provider that listed them.
+    /// Never runs `lms`.
+    func checkProvider(_ kind: ProviderKind) async throws -> (models: [ModelInfo], provider: any LLMProvider) {
+        let provider = try await makeProvider(kind)
         do {
-            return try await makeProvider(kind).listModels()
+            return (try await provider.listModels(), provider)
         } catch LLMError.network where kind == .lmStudio {
             throw LMStudioError.serverNotRunning
         }
+    }
+
+    /// The stored API key, read off the main actor: the read may wait on a Keychain prompt.
+    func readAPIKey(for kind: ProviderKind) async throws -> String? {
+        let secrets = secrets
+        return try await Task.detached(priority: .userInitiated) { try secrets.apiKey(for: kind) }.value
     }
 
     private func makeProvider(_ kind: ProviderKind) async throws -> any LLMProvider {
@@ -342,19 +334,25 @@ final class AppModel {
     func record(_ e: HistoryEntry) {
         guard settings.historyLimit > 0 else { return }
         history.append(e, limit: settings.historyLimit)
-        persist { try historyStore.save(history) }
     }
 
-    /// Applies a changed history limit at once: older entries beyond it are deleted from disk.
+    /// Applies a changed history limit at once: older entries beyond it are dropped.
     func applyHistoryLimit() {
-        let before = history.entries.count
         history.trim(to: settings.historyLimit)
-        if history.entries.count != before { persist { try historyStore.save(history) } }
     }
 
     func clearHistory() {
         history = HistoryLog()
-        persist { try historyStore.save(history) }
+    }
+
+    /// Earlier versions kept history in `history.json` (and moved unreadable copies aside as
+    /// `history.corrupt-….json`); those files are removed so no selected text stays on disk.
+    private static func deleteStoredHistory(in dir: URL) {
+        let fm = FileManager.default
+        guard let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return }
+        for name in names where name == "history.json" || (name.hasPrefix("history.corrupt-") && name.hasSuffix(".json")) {
+            try? fm.removeItem(at: dir.appendingPathComponent(name))
+        }
     }
 
     // MARK: LM Studio

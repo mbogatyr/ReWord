@@ -37,11 +37,6 @@ public protocol UserNotifying: AnyObject {
     func notify(_ body: String)
 }
 
-@MainActor
-public protocol LongTextConfirming: AnyObject {
-    func confirmLongText(count: Int, returnFocusTo pid: pid_t) async -> Bool
-}
-
 public enum RunnerState: Equatable, Sendable {
     case idle
     case working(actionID: UUID)
@@ -67,7 +62,6 @@ public final class ActionRunner {
 
     @ObservationIgnored private let bridge: TextBridging
     @ObservationIgnored private let notifier: UserNotifying
-    @ObservationIgnored private let confirmer: LongTextConfirming
     @ObservationIgnored private let localModels: LocalModelPreparing
     @ObservationIgnored private let makeProvider: (ProviderKind) async throws -> any LLMProvider
     @ObservationIgnored private let settings: () -> AppSettings
@@ -85,7 +79,6 @@ public final class ActionRunner {
 
     public init(bridge: TextBridging,
                 notifier: UserNotifying,
-                confirmer: LongTextConfirming,
                 localModels: LocalModelPreparing,
                 /// May wait on a Keychain prompt: must not block the main actor (see `ProviderFactory.makeInBackground`).
                 makeProvider: @escaping (ProviderKind) async throws -> any LLMProvider,
@@ -94,7 +87,6 @@ public final class ActionRunner {
                 rememberDefaultModel: @escaping (ProviderKind, String, String?) -> Void) {
         self.bridge = bridge
         self.notifier = notifier
-        self.confirmer = confirmer
         self.localModels = localModels
         self.makeProvider = makeProvider
         self.settings = settings
@@ -152,9 +144,13 @@ public final class ActionRunner {
         if isStale() { return }
 
         let config = settings()
-        if selection.text.count > config.longTextThreshold {
-            let ok = await confirmer.confirmLongText(count: selection.text.count, returnFocusTo: selection.pid)
-            if !ok || isStale() { return }
+        let length = selection.text.count
+        if length > config.maxTextLength {
+            let message = UserMessages.textTooLong(length, limit: config.maxTextLength)
+            log.error("run failed: selection too long (\(length, privacy: .public) > \(config.maxTextLength, privacy: .public))")
+            notifier.notify(message)
+            onEvent?(.failed(message: message))
+            return
         }
         onEvent?(.started)
 
@@ -222,7 +218,8 @@ public final class ActionRunner {
                 do {
                     let list = try await llm.listModels()
                     if isStale() { return }
-                    guard let pick = DefaultModelPicker.pick(for: action.provider, models: list, excluding: [model]),
+                    guard let pick = try await ModelAdvisor.chooseDefault(for: action.provider, models: list,
+                                                                          provider: llm, excluding: [model]),
                           pick != model else { throw gone }
                     fresh = pick
                 } catch is CancellationError {
@@ -289,7 +286,7 @@ public final class ActionRunner {
     }
 
     /// Where the run's model came from: the action itself; the provider's saved default; or picked
-    /// now from the provider's model list (`DefaultModelPicker`) — remembered after it works.
+    /// now by asking the provider's newest model (`ModelAdvisor`) — remembered after it works.
     enum ModelSource: Equatable { case action, savedDefault, picked }
 
     private func effectiveModel(for action: Action, settings config: AppSettings,
@@ -298,9 +295,10 @@ public final class ActionRunner {
         if let saved = config.defaultModels[action.provider], !saved.isEmpty { return (saved, .savedDefault) }
         switch action.provider {
         case .openAI, .anthropic, .gemini:
-            log.notice("no model set, listing models for \(action.provider.rawValue, privacy: .public)")
-            let models = try await provider().listModels()
-            guard let picked = DefaultModelPicker.pick(for: action.provider, models: models) else {
+            log.notice("no model set, choosing one for \(action.provider.rawValue, privacy: .public)")
+            let llm = try await provider()
+            let models = try await llm.listModels()
+            guard let picked = try await ModelAdvisor.chooseDefault(for: action.provider, models: models, provider: llm) else {
                 throw LLMError.noModelSelected
             }
             log.notice("chosen default model: \(picked, privacy: .public)")

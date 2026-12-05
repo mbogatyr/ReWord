@@ -1,22 +1,6 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
-    "%@ (копия)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ (copy)"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ (копия)"
-          }
-        }
-      }
-    },
     "API-ключ" : {
       "localizations" : {
         "en" : {
@@ -177,22 +161,6 @@
         }
       }
     },
-    "Выделено %lld символов. Отправить в нейросеть?" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld characters selected. Send them to the model?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выделено %lld символов. Отправить в нейросеть?"
-          }
-        }
-      }
-    },
     "Выйти из ReWord" : {
       "localizations" : {
         "en" : {
@@ -221,22 +189,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Действия"
-          }
-        }
-      }
-    },
-    "Дублировать" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Duplicate"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Дублировать"
           }
         }
       }
@@ -385,6 +337,22 @@
         }
       }
     },
+    "История хранится только в памяти и стирается при выходе из ReWord" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "History is kept in memory only and is erased when ReWord quits"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История хранится только в памяти и стирается при выходе из ReWord"
+          }
+        }
+      }
+    },
     "Как в системе" : {
       "localizations" : {
         "en" : {
@@ -413,6 +381,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Клавиша:"
+          }
+        }
+      }
+    },
+    "Максимальная длина текста: %lld символов" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maximum text length: %lld characters"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Максимальная длина текста: %lld символов"
           }
         }
       }
@@ -705,22 +689,6 @@
         }
       }
     },
-    "Отправить" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отправить"
-          }
-        }
-      }
-    },
     "Очистить" : {
       "localizations" : {
         "en" : {
@@ -849,22 +817,6 @@
         }
       }
     },
-    "Подтверждать тексты длиннее %lld символов" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirm texts longer than %lld characters"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подтверждать тексты длиннее %lld символов"
-          }
-        }
-      }
-    },
     "Последние %lld" : {
       "localizations" : {
         "en" : {
@@ -893,22 +845,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Провайдер"
-          }
-        }
-      }
-    },
-    "Провайдеры" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Providers"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Провайдеры"
           }
         }
       }
@@ -1325,6 +1261,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Default — not selected"
+          }
+        }
+      }
+    },
+    "Другая модель" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other model"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Другая модель"
+          }
+        }
+      }
+    },
+    "Использовать" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать"
+          }
+        }
+      }
+    },
+    "Поиск" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск"
+          }
+        }
+      }
+    },
+    "Добавить действие" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add action"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить действие"
+          }
+        }
+      }
+    },
+    "AI-провайдеры" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI Providers"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AI-провайдеры"
           }
         }
       }

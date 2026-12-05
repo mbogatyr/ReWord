@@ -28,20 +28,20 @@ private struct ProviderRow: View {
     let kind: ProviderKind
     @State private var key = ""
     @State private var loadedKey = ""
+    /// The stored key has been read (or the read failed); until then the field is locked and nothing is written.
+    @State private var keyLoaded = false
     @State private var urlText = ""
     @State private var urlInvalid = false
     @State private var status = ""
     @State private var checking = false
     @State private var keyError: String?
-    @State private var models: [String] = []
-    @State private var loadingModels = false
-    @State private var modelsError: String?
     @FocusState private var keyFocused: Bool
     @FocusState private var urlFocused: Bool
 
     var body: some View {
         if kind != .lmStudio {
             SecureField(kind.needsAPIKey ? "API-ключ" : "API-ключ (необязательно)", text: $key)
+                .disabled(!keyLoaded)
                 .focused($keyFocused)
                 .onSubmit(commitKey)
                 .onChange(of: keyFocused) { _, f in if !f { commitKey() } }
@@ -57,15 +57,20 @@ private struct ProviderRow: View {
             Button("Проверить") { check() }.disabled(checking)
             Text(status).font(.callout).foregroundStyle(status.hasPrefix("✓") ? .green : .secondary)
         }
-        .onAppear {
-            // A failed read leaves the field empty with loadedKey "", so commitKey never deletes the stored key.
+        .task {
+            // Off the main actor: the read may wait on a Keychain prompt. A failed read leaves the
+            // field empty with loadedKey "", so commitKey never deletes the stored key.
+            guard kind != .lmStudio, !keyLoaded else { return }
             do {
-                key = try model.secrets.apiKey(for: kind) ?? ""
+                key = try await model.readAPIKey(for: kind) ?? ""
             } catch {
                 key = ""
                 keyError = UserMessages.text(for: LLMError.keychainAccessDenied, provider: kind)
             }
             loadedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
+            keyLoaded = true
+        }
+        .onAppear {
             urlText = model.settings.baseURLs[kind]?.absoluteString ?? ""
             model.registerFlusher("provider-\(kind.rawValue)") { commitKey(); commitURL() }
         }
@@ -74,26 +79,17 @@ private struct ProviderRow: View {
             model.unregisterFlusher("provider-\(kind.rawValue)")
         }
         LabeledContent("Модель по умолчанию") {
-            HStack {
-                TextField("Модель по умолчанию", text: model.defaultModelBinding(for: kind),
-                          prompt: kind == .lmStudio || kind == .custom ? Text("Не выбрана") : Text("Выберется при первом запуске"))
-                    .labelsHidden()
-                Menu {
-                    ForEach(models, id: \.self) { m in
-                        Button(m) { model.defaultModelBinding(for: kind).wrappedValue = m }
-                    }
-                } label: { Image(systemName: "list.bullet") }
-                    .menuIndicator(.hidden).fixedSize()
-                    .disabled(models.isEmpty)
-                Button(loadingModels ? "Загружаю…" : "Загрузить список") { loadModels() }.disabled(loadingModels)
-            }
+            ModelChooser(kind: kind, selection: model.defaultModelBinding(for: kind),
+                         emptyTitle: kind == .lmStudio || kind == .custom
+                            ? String(localized: "Не выбрана") : String(localized: "Выберется при первом запуске"),
+                         load: { try await model.listModels(for: $0) })
         }
-        if let modelsError { Text(modelsError).font(.caption).foregroundStyle(.red) }
     }
 
     private func commitKey() {
         // Only write when the user changed the field: a failed Keychain read shows an empty field
         // and must never turn into a delete.
+        guard keyLoaded else { return }
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed != loadedKey else { return }
         do {
@@ -127,16 +123,6 @@ private struct ProviderRow: View {
         }
     }
 
-    private func loadModels() {
-        loadingModels = true
-        modelsError = nil
-        Task {
-            do { models = try await model.listModels(for: kind) }
-            catch { modelsError = UserMessages.text(for: error, provider: kind) }
-            loadingModels = false
-        }
-    }
-
     private func check() {
         commitKey(); commitURL()
         guard !urlInvalid else { return }
@@ -144,13 +130,15 @@ private struct ProviderRow: View {
         status = String(localized: "Проверяю…")
         Task {
             do {
-                let list = try await model.checkProvider(kind)
-                status = String(localized: "✓ Доступно моделей: \(list.count)")
-                model.suggestDefaultModel(for: kind, from: list)
+                let checked = try await model.checkProvider(kind)
+                status = String(localized: "✓ Доступно моделей: \(checked.models.count)")
+                checking = false
+                // The check is done; choosing a default happens after, without holding the button.
+                await model.suggestDefaultModel(for: kind, from: checked.models, using: checked.provider)
             } catch {
                 status = UserMessages.text(for: error, provider: kind)
+                checking = false
             }
-            checking = false
         }
     }
 }

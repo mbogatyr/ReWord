@@ -38,6 +38,10 @@ struct GeneralSettingsView: View {
             } message: {
                 Text("Все сохранённые замены будут удалены без возможности восстановления.")
             }
+            if model.settings.historyLimit > 0 {
+                Text("История хранится только в памяти и стирается при выходе из ReWord")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Toggle("Запускать при входе", isOn: Binding(
                 get: { launchAtLogin },
                 set: { on in
@@ -60,8 +64,8 @@ struct GeneralSettingsView: View {
                 }
             }
             KeyboardShortcuts.Recorder("Быстрое меню:", name: HotkeyCenter.quickMenu)
-            Stepper("Подтверждать тексты длиннее \(model.settings.longTextThreshold) символов",
-                    value: $model.settings.longTextThreshold, in: 1_000...200_000, step: 1_000)
+            Stepper("Максимальная длина текста: \(model.settings.maxTextLength) символов",
+                    value: $model.settings.maxTextLength, in: AppSettings.maxTextLengthRange, step: 1_000)
             HStack {
                 Text(model.accessibilityGranted ? "Универсальный доступ: выдан" : "Универсальный доступ: не выдан")
                     .foregroundStyle(model.accessibilityGranted ? Color.primary : Color.red)
@@ -81,7 +85,7 @@ struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .onChange(of: model.settings.longTextThreshold) { _, _ in model.scheduleSettingsSave() }
+        .onChange(of: model.settings.maxTextLength) { _, _ in model.scheduleSettingsSave() }
         .onChange(of: model.settings.soundsEnabled) { _, _ in model.scheduleSettingsSave() }
         .onChange(of: model.settings.historyLimit) { _, _ in
             model.applyHistoryLimit()

@@ -17,6 +17,22 @@
         }
       }
     },
+    "Текст слишком длинный (%lld) — можно не больше %lld символов. Лимит меняется в Настройках → Общие": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текст слишком длинный (%lld) — можно не больше %lld символов. Лимит меняется в Настройках → Общие"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text is too long (%lld) — the limit is %lld characters. Change it in Settings → General"
+          }
+        }
+      }
+    },
     "Окно сменилось — результат сохранён в истории": {
       "localizations": {
         "ru": {
@@ -81,18 +97,18 @@
         }
       }
     },
-    "Не задан API-ключ для %@. Откройте Настройки → Провайдеры.": {
+    "Не задан API-ключ для %@. Откройте Настройки → AI-провайдеры.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Не задан API-ключ для %@. Откройте Настройки → Провайдеры."
+            "value": "Не задан API-ключ для %@. Откройте Настройки → AI-провайдеры."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No API key set for %@. Open Settings → Providers."
+            "value": "No API key set for %@. Open Settings → AI Providers."
           }
         }
       }
@@ -513,18 +529,18 @@
         }
       }
     },
-    "Для %@ не выбрана модель — выберите её в действии или в Настройках → Провайдеры": {
+    "Для %@ не выбрана модель — выберите её в действии или в Настройках → AI-провайдеры": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Для %@ не выбрана модель — выберите её в действии или в Настройках → Провайдеры"
+            "value": "Для %@ не выбрана модель — выберите её в действии или в Настройках → AI-провайдеры"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No model selected for %@ — choose one in the action or in Settings → Providers"
+            "value": "No model selected for %@ — choose one in the action or in Settings → AI Providers"
           }
         }
       }
@@ -545,18 +561,18 @@
         }
       }
     },
-    "Нет доступа к ключу %@ в связке ключей — разрешите доступ (Настройки → Провайдеры)": {
+    "Нет доступа к ключу %@ в связке ключей — разрешите доступ (Настройки → AI-провайдеры)": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Нет доступа к ключу %@ в связке ключей — разрешите доступ (Настройки → Провайдеры)"
+            "value": "Нет доступа к ключу %@ в связке ключей — разрешите доступ (Настройки → AI-провайдеры)"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No access to the %@ key in the keychain — allow access (Settings → Providers)"
+            "value": "No access to the %@ key in the keychain — allow access (Settings → AI Providers)"
           }
         }
       }

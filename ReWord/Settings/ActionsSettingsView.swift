@@ -53,15 +53,17 @@ struct ActionsSettingsView: View {
                         Button(template.name) { add(template) }
                     }
                 }
-            } label: { Image(systemName: "plus") }
+            } label: { Image(systemName: "plus").frame(minWidth: 16) }
+                .menuStyle(.button)
                 .menuIndicator(.hidden)
                 .fixedSize()
-            Button("Дублировать") { if let id = selection { model.duplicateAction(id: id) } }
-                .disabled(selection == nil)
+                .help("Добавить действие")
             Spacer()
             Button("Удалить") { confirmDelete = true }.disabled(selection == nil)
         }
-        .controlSize(.small)
+        // Same style and size for both, so they line up at the same height.
+        .buttonStyle(.bordered)
+        .controlSize(.regular)
     }
 
     private func add(_ template: Action) {
@@ -84,10 +86,6 @@ struct ActionsSettingsView: View {
 private struct ActionEditor: View {
     let model: AppModel
     @Binding var action: Action
-    @State private var models: [String] = []
-    @State private var loading = false
-    @State private var listError: String?
-
     var body: some View {
         Form {
             TextField("Название", text: $action.name)
@@ -96,22 +94,9 @@ private struct ActionEditor: View {
                 ForEach(ProviderKind.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }
             LabeledContent("Модель") {
-                HStack {
-                    TextField("Модель", text: $action.model, prompt: Text(defaultPrompt)).labelsHidden()
-                    Menu {
-                        Button("По умолчанию") { action.model = "" }
-                        if !models.isEmpty { Divider() }
-                        ForEach(models, id: \.self) { m in Button(m) { action.model = m } }
-                    } label: { Image(systemName: "list.bullet") }
-                        .menuIndicator(.hidden).fixedSize()
-
-                    Button(loading ? "Загружаю…" : "Загрузить список") { load() }.disabled(loading)
-                }
+                ModelChooser(kind: action.provider, selection: $action.model, emptyTitle: defaultPrompt,
+                             load: { try await model.listModels(for: $0) })
             }
-            if !models.isEmpty, !action.model.isEmpty, !models.contains(action.model) {
-                Text("У провайдера нет такой модели").font(.caption).foregroundStyle(.orange)
-            }
-            if let listError { Text(listError).font(.caption).foregroundStyle(.red) }
             Toggle("Своя температура", isOn: Binding(
                 get: { action.temperature != nil },
                 set: { action.temperature = $0 ? (action.temperature ?? 0.7) : nil }))
@@ -128,11 +113,7 @@ private struct ActionEditor: View {
                 .border(Color.secondary.opacity(0.3))
         }
         .formStyle(.grouped)
-        .onChange(of: action.provider) { _, _ in
-            models = []
-            listError = nil
-            action.model = ""
-        }
+        .onChange(of: action.provider) { _, _ in action.model = "" }
     }
 
     private var defaultPrompt: String {
@@ -144,20 +125,5 @@ private struct ActionEditor: View {
             return String(localized: "По умолчанию — не выбрана")
         }
         return String(localized: "По умолчанию — выберется при первом запуске")
-    }
-
-    private func load() {
-        let kind = action.provider
-        loading = true
-        listError = nil
-        Task {
-            do {
-                let list = try await model.listModels(for: kind)
-                if action.provider == kind { models = list }
-            } catch {
-                if action.provider == kind { listError = UserMessages.text(for: error, provider: kind) }
-            }
-            loading = false
-        }
     }
 }

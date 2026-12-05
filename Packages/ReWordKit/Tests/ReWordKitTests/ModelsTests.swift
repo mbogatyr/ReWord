@@ -36,7 +36,14 @@ import Foundation
 @Test func settingsDecodePartialKeepsPresentFields() throws {
     let s = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"lmIdleMinutes":5}"#.utf8))
     #expect(s.lmIdleMinutes == 5)
-    #expect(s.longTextThreshold == 20_000)
+    #expect(s.maxTextLength == 20_000)
+}
+
+@Test func maxTextLengthIsClampedToTheOfferedRange() throws {
+    #expect(AppSettings(maxTextLength: 10).maxTextLength == 1_000)
+    #expect(AppSettings(maxTextLength: 5_000_000).maxTextLength == 50_000)
+    let s = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"maxTextLength":200000}"#.utf8))
+    #expect(s.maxTextLength == 50_000)
 }
 
 @Test func actionDecodesPartialJSONWithDefaults() throws {

@@ -54,8 +54,8 @@ private func englishBundle() throws -> Bundle {
     let secs = 180, model = "o3"
     #expect(String(localized: "\(p) не ответил за \(secs) с — модель \(model) может долго думать; выберите более быструю", bundle: en)
             == "OpenAI did not respond within 180 s — the model o3 may be thinking for a long time; choose a faster one")
-    #expect(String(localized: "Нет доступа к ключу \(p) в связке ключей — разрешите доступ (Настройки → Провайдеры)", bundle: en)
-            == "No access to the OpenAI key in the keychain — allow access (Settings → Providers)")
+    #expect(String(localized: "Нет доступа к ключу \(p) в связке ключей — разрешите доступ (Настройки → AI-провайдеры)", bundle: en)
+            == "No access to the OpenAI key in the keychain — allow access (Settings → AI Providers)")
 }
 
 @Test func appLanguageEffectiveLanguage() {

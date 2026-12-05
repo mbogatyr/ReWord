@@ -10,6 +10,10 @@ public enum UserMessages {
         L10n.string("\(provider.displayName): модель \(old) больше недоступна, теперь используется \(new)")
     }
 
+    public static func textTooLong(_ length: Int, limit: Int) -> String {
+        L10n.string("Текст слишком длинный (\(length)) — можно не больше \(limit) символов. Лимит меняется в Настройках → Общие")
+    }
+
     public static func corruptFile(_ savedAs: String) -> String {
         L10n.string("Файл настроек ReWord повреждён и сохранён как \(savedAs); загружены значения по умолчанию")
     }
@@ -19,7 +23,7 @@ public enum UserMessages {
         let p = provider.displayName
         if let e = error as? LLMError {
             switch e {
-            case .missingAPIKey: return L10n.string("Не задан API-ключ для \(p). Откройте Настройки → Провайдеры.")
+            case .missingAPIKey: return L10n.string("Не задан API-ключ для \(p). Откройте Настройки → AI-провайдеры.")
             case .missingBaseURL: return L10n.string("Не задан адрес для \(p).")
             case .unauthorized: return L10n.string("\(p) не принял ключ. Проверьте его в настройках.")
             case .rateLimited: return L10n.string("\(p): превышен лимит запросов. Попробуйте позже.")
@@ -31,8 +35,8 @@ public enum UserMessages {
             case .http(let s, let m): return L10n.string("\(p) вернул ошибку \(s): \(m)")
             case .emptyResponse: return L10n.string("Модель вернула пустой ответ.")
             case .truncated: return L10n.string("Ответ модели обрезан — текст не изменён")
-            case .noModelSelected: return L10n.string("Для \(p) не выбрана модель — выберите её в действии или в Настройках → Провайдеры")
-            case .keychainAccessDenied: return L10n.string("Нет доступа к ключу \(p) в связке ключей — разрешите доступ (Настройки → Провайдеры)")
+            case .noModelSelected: return L10n.string("Для \(p) не выбрана модель — выберите её в действии или в Настройках → AI-провайдеры")
+            case .keychainAccessDenied: return L10n.string("Нет доступа к ключу \(p) в связке ключей — разрешите доступ (Настройки → AI-провайдеры)")
             case .decoding: return L10n.string("Не удалось разобрать ответ \(p).")
             }
         }

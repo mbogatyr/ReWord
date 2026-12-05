@@ -66,7 +66,8 @@ public struct Action: Codable, Identifiable, Equatable, Sendable {
 
 public struct AppSettings: Codable, Equatable, Sendable {
     public var baseURLs: [ProviderKind: URL]
-    public var longTextThreshold: Int
+    /// Longest selection (in characters) that is sent to a model; a longer one is refused.
+    public var maxTextLength: Int
     public var lmsPath: String
     public var lmIdleMinutes: Int
     public var soundsEnabled: Bool
@@ -74,15 +75,19 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var historyLimit: Int
     /// Model used when an action leaves its model empty, per provider.
     public var defaultModels: [ProviderKind: String]
+    /// The one-time cleanup of the old Gemini alias (`ActionMigration.migrateAliasDefaultsOnce`) has run;
+    /// after that, the alias is a user's own choice and is kept.
+    public var aliasDefaultsMigrated: Bool
 
-    public init(baseURLs: [ProviderKind: URL] = [:], longTextThreshold: Int = 20_000, lmsPath: String = "~/.lmstudio/bin/lms", lmIdleMinutes: Int = 15, soundsEnabled: Bool = true, historyLimit: Int = HistoryLog.defaultLimit, defaultModels: [ProviderKind: String] = [:]) {
+    public init(baseURLs: [ProviderKind: URL] = [:], maxTextLength: Int = AppSettings.defaultMaxTextLength, lmsPath: String = "~/.lmstudio/bin/lms", lmIdleMinutes: Int = 15, soundsEnabled: Bool = true, historyLimit: Int = HistoryLog.defaultLimit, defaultModels: [ProviderKind: String] = [:]) {
         self.baseURLs = baseURLs
-        self.longTextThreshold = longTextThreshold
+        self.maxTextLength = Self.sanitizedTextLength(maxTextLength)
         self.lmsPath = lmsPath
         self.lmIdleMinutes = lmIdleMinutes
         self.soundsEnabled = soundsEnabled
         self.historyLimit = HistoryLog.sanitized(historyLimit)
         self.defaultModels = defaultModels
+        self.aliasDefaultsMigrated = false
     }
 
     /// Lenient: any missing field falls back to its default, so adding a field never invalidates an old settings.json.
@@ -90,12 +95,21 @@ public struct AppSettings: Codable, Equatable, Sendable {
         let d = AppSettings()
         let c = try decoder.container(keyedBy: CodingKeys.self)
         baseURLs = try c.decodeIfPresent([ProviderKind: URL].self, forKey: .baseURLs) ?? d.baseURLs
-        longTextThreshold = try c.decodeIfPresent(Int.self, forKey: .longTextThreshold) ?? d.longTextThreshold
+        maxTextLength = Self.sanitizedTextLength((try? c.decodeIfPresent(Int.self, forKey: .maxTextLength)) ?? d.maxTextLength)
         lmsPath = try c.decodeIfPresent(String.self, forKey: .lmsPath) ?? d.lmsPath
         lmIdleMinutes = try c.decodeIfPresent(Int.self, forKey: .lmIdleMinutes) ?? d.lmIdleMinutes
         soundsEnabled = try c.decodeIfPresent(Bool.self, forKey: .soundsEnabled) ?? d.soundsEnabled
         historyLimit = HistoryLog.sanitized(try c.decodeIfPresent(Int.self, forKey: .historyLimit) ?? d.historyLimit)
         defaultModels = (try? c.decodeIfPresent([ProviderKind: String].self, forKey: .defaultModels)) ?? d.defaultModels
+        aliasDefaultsMigrated = (try? c.decodeIfPresent(Bool.self, forKey: .aliasDefaultsMigrated)) ?? d.aliasDefaultsMigrated
+    }
+
+    public static let defaultMaxTextLength = 20_000
+    /// What Settings offers (in steps of 1 000): enough for a long letter, never megabytes.
+    public static let maxTextLengthRange = 1_000...50_000
+
+    public static func sanitizedTextLength(_ value: Int) -> Int {
+        min(max(value, maxTextLengthRange.lowerBound), maxTextLengthRange.upperBound)
     }
 
     public func baseURL(for kind: ProviderKind) -> URL? {
@@ -155,6 +169,15 @@ public enum ActionMigration {
         var kept = models
         kept[.gemini] = nil
         return (kept, true)
+    }
+
+    /// Runs `dropAliasDefaults` once per settings file: a user who later picks `gemini-flash-latest`
+    /// on purpose keeps it. Returns whether `settings` changed (and needs saving).
+    public static func migrateAliasDefaultsOnce(_ settings: inout AppSettings) -> Bool {
+        guard !settings.aliasDefaultsMigrated else { return false }
+        settings.defaultModels = dropAliasDefaults(settings.defaultModels).models
+        settings.aliasDefaultsMigrated = true
+        return true
     }
 
     /// A model id containing "/" is an LM Studio name (`google/gemma-…`); it means nothing to OpenAI,
