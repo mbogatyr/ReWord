@@ -40,7 +40,7 @@ pkill -x ReWord; open build/Build/Products/Debug/ReWord.app
 ### Keys and security
 - API keys live only in the Keychain. A read may wait on a system prompt — always off the main actor (`ProviderFactory.makeInBackground`, `AppModel.readAPIKey`). Presence checks use `SecretStore.hasAPIKey`, an attributes-only query that never prompts.
 - A failed key read never turns into a delete: the key field is written only when the user changed it (`loadedKey`, `keyLoaded`).
-- Logs (`os.Logger`, subsystem `com.reword.app`) never contain selected text or keys — only action, provider, model, timing and error type.
+- Logs (`os.Logger`, subsystem `com.reword.app`) never contain selected text or keys — only action, provider, model, timing and error type. Provider-supplied error details (`LLMError` `detail`/`reason`) may quote the selection: they go to the user only (`UserMessages.detailedText`), the log gets `UserMessages.text`.
 - History is in memory only; old `history.json` and `history.corrupt-*.json` files are deleted on launch.
 - Text sent to a model is capped by `AppSettings.maxTextLength` (1,000–50,000, default 20,000); longer text is an error, with no confirmation dialog.
 - Hardened Runtime is on. Signing: `Config/Signing.xcconfig` (ad hoc by default) + `Config/Signing.local.xcconfig` (gitignored; locally `DEVELOPMENT_TEAM`, `CODE_SIGN_STYLE = Manual`, `CODE_SIGN_IDENTITY = Apple Development`). A stable signature keeps TCC and the Keychain from asking again after every build. The team ID and personal data never go into the repository.

@@ -19,6 +19,30 @@ public enum UserMessages {
         L10n.string("Файл настроек ReWord повреждён и сохранён как \(savedAs); загружены значения по умолчанию")
     }
 
+    /// Notification title for a failed action.
+    public static func errorTitle(action: String) -> String {
+        action.isEmpty ? "ReWord" : L10n.string("Ошибка: \(action)")
+    }
+
+    /// What the user sees (notification, menu, Settings): `text(for:)` plus what the provider
+    /// said, when it said anything. Provider text may echo the selection: never log it.
+    public static func detailedText(for error: Error, provider: ProviderKind, model: String? = nil) -> String {
+        let summary = text(for: error, provider: provider, model: model)
+        guard let e = error as? LLMError else { return summary }
+        let p = provider.displayName
+        switch e {
+        case .unauthorized(let detail?), .rateLimited(let detail?):
+            return summary + "\n" + L10n.string("Ответ \(p): \(detail)")
+        case .emptyResponse(let reason?):
+            return L10n.string("Модель вернула пустой ответ (причина: \(reason))")
+        case .decoding(let detail?):
+            return L10n.string("Не удалось разобрать ответ \(p): \(detail)")
+        default:
+            return summary
+        }
+    }
+
+    /// The short text without provider-supplied details (safe for logs).
     /// `model`: the model the request used, if known; it makes the timeout text more specific.
     public static func text(for error: Error, provider: ProviderKind, model: String? = nil) -> String {
         let p = provider.displayName

@@ -11,10 +11,10 @@ final class UserNotifier: NSObject, UserNotifying, UNUserNotificationCenterDeleg
         center.requestAuthorization(options: [.alert]) { _, _ in }
     }
 
-    func notify(_ body: String) {
+    func notify(_ body: String, title: String?) {
         // Denied: the system drops it silently.
         let content = UNMutableNotificationContent()
-        content.title = "ReWord"
+        content.title = title ?? "ReWord"
         content.body = body
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request) { _ in }

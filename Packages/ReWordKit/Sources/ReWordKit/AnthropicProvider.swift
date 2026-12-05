@@ -29,14 +29,15 @@ public struct AnthropicProvider: LLMProvider {
         let data = try await http.perform(req)
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let content = obj["content"] as? [[String: Any]]
-        else { throw LLMError.decoding }
-        if obj["stop_reason"] as? String == "max_tokens" { throw LLMError.truncated }
+        else { throw decodingError(data) }
+        let stop = obj["stop_reason"] as? String
+        if stop == "max_tokens" { throw LLMError.truncated }
         let text = content
             .filter { $0["type"] as? String == "text" }
             .compactMap { $0["text"] as? String }
             .joined()
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else { throw LLMError.emptyResponse }
+        else { throw LLMError.emptyResponse(reason: clippedDetail(stop == "end_turn" ? nil : stop)) }
         return text
     }
 
@@ -44,7 +45,7 @@ public struct AnthropicProvider: LLMProvider {
         let data = try await http.perform(makeRequest(path: "models", method: "GET", query: [URLQueryItem(name: "limit", value: "1000")]))
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = obj["data"] as? [[String: Any]]
-        else { throw LLMError.decoding }
+        else { throw decodingError(data) }
         return items.compactMap { item -> ModelInfo? in
             guard let id = item["id"] as? String else { return nil }
             return ModelInfo(id: id, created: (item["created_at"] as? String).flatMap(Self.parseDate))

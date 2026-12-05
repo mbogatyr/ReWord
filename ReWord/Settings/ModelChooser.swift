@@ -115,7 +115,7 @@ struct ModelChooser: View {
                 search = ""
             case .failure(let failure):
                 // Still let the user type a model by hand.
-                self.error = UserMessages.text(for: failure, provider: requested)
+                self.error = UserMessages.detailedText(for: failure, provider: requested)
                 models = []
             }
             showList = true

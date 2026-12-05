@@ -44,12 +44,12 @@ private func provider(_ http: MockHTTPClient, key: String? = "sk-1") -> OpenAICo
 
 @Test func maps401ToUnauthorized() async {
     let http = MockHTTPClient(responses: [(401, json("{}"))])
-    await #expect(throws: LLMError.unauthorized) { try await provider(http).complete(req) }
+    await #expect(throws: LLMError.unauthorized()) { try await provider(http).complete(req) }
 }
 
 @Test func maps429ToRateLimited() async {
     let http = MockHTTPClient(responses: [(429, json("{}"))])
-    await #expect(throws: LLMError.rateLimited) { try await provider(http).complete(req) }
+    await #expect(throws: LLMError.rateLimited()) { try await provider(http).complete(req) }
 }
 
 @Test func mapsOtherErrorWithMessage() async {
@@ -61,7 +61,7 @@ private func provider(_ http: MockHTTPClient, key: String? = "sk-1") -> OpenAICo
     let long = String(repeating: "a", count: 500)
     #expect(mapHTTPStatus(502, body: json(long)) == .http(status: 502, message: String(repeating: "a", count: 200)))
     #expect(mapHTTPStatus(204, body: Data()) == nil)
-    #expect(mapHTTPStatus(403, body: Data()) == .unauthorized)
+    #expect(mapHTTPStatus(403, body: Data()) == .unauthorized())
 }
 
 @Test func mapsTimeout() async {
@@ -95,12 +95,41 @@ private func provider(_ http: MockHTTPClient, key: String? = "sk-1") -> OpenAICo
 
 @Test func emptyContentIsEmptyResponse() async {
     let http = MockHTTPClient(responses: [(200, json(#"{"choices":[{"message":{"content":""}}]}"#))])
-    await #expect(throws: LLMError.emptyResponse) { try await provider(http).complete(req) }
+    await #expect(throws: LLMError.emptyResponse()) { try await provider(http).complete(req) }
 }
 
 @Test func malformedBodyIsDecoding() async {
     let http = MockHTTPClient(responses: [(200, json(#"{"nope":1}"#))])
-    await #expect(throws: LLMError.decoding) { try await provider(http).complete(req) }
+    await #expect(throws: LLMError.decoding(detail: #"{"nope":1}"#)) { try await provider(http).complete(req) }
+}
+
+@Test func errorInsideA200ReplyKeepsTheProviderMessage() async {
+    // Top-level error (some routers answer 200) and an upstream failure inside the choice (OpenRouter).
+    let top = MockHTTPClient(responses: [(200, json(#"{"error":{"message":"Upstream overloaded"}}"#))])
+    await #expect(throws: LLMError.decoding(detail: "Upstream overloaded")) { try await provider(top).complete(req) }
+    let inChoice = MockHTTPClient(responses: [(200, json(#"{"choices":[{"error":{"code":502,"message":"Provider returned error"},"finish_reason":"error"}]}"#))])
+    await #expect(throws: LLMError.decoding(detail: "Provider returned error")) { try await provider(inChoice).complete(req) }
+}
+
+@Test func emptyContentReportsRefusalOrFinishReason() async {
+    let refusal = MockHTTPClient(responses: [(200, json(#"{"choices":[{"message":{"content":null,"refusal":"I can't help with that."},"finish_reason":"stop"}]}"#))])
+    await #expect(throws: LLMError.emptyResponse(reason: "I can't help with that.")) { try await provider(refusal).complete(req) }
+    let filtered = MockHTTPClient(responses: [(200, json(#"{"choices":[{"message":{"content":""},"finish_reason":"content_filter"}]}"#))])
+    await #expect(throws: LLMError.emptyResponse(reason: "content_filter")) { try await provider(filtered).complete(req) }
+}
+
+@Test func authAndRateLimitErrorsKeepTheProviderMessage() {
+    #expect(mapHTTPStatus(401, body: json(#"{"error":{"message":"Incorrect API key provided"}}"#)) == .unauthorized(detail: "Incorrect API key provided"))
+    #expect(mapHTTPStatus(429, body: json(#"{"error":"Quota exceeded"}"#)) == .rateLimited(detail: "Quota exceeded"))
+    #expect(mapHTTPStatus(429, body: Data()) == .rateLimited())
+}
+
+@Test func providerDetailIsTrimmedAndCapped() {
+    #expect(clippedDetail("  hi \n") == "hi")
+    #expect(clippedDetail(" ") == nil)
+    #expect(clippedDetail(nil) == nil)
+    let long = String(repeating: "a", count: providerDetailLimit + 50)
+    #expect(clippedDetail(long) == String(repeating: "a", count: providerDetailLimit) + "…")
 }
 
 @Test func listsModelsSorted() async throws {

@@ -44,17 +44,24 @@ private func provider(_ http: MockHTTPClient) -> AnthropicProvider {
 
 @Test func anthropicWhitespaceOnlyIsEmptyResponse() async {
     let http = MockHTTPClient(responses: [(200, json(#"{"content":[{"type":"text","text":" \n"}]}"#))])
-    await #expect(throws: LLMError.emptyResponse) { try await provider(http).complete(req) }
+    await #expect(throws: LLMError.emptyResponse()) { try await provider(http).complete(req) }
 }
 
 @Test func anthropicMalformedIsDecoding() async {
     let http = MockHTTPClient(responses: [(200, json(#"{"nope":1}"#))])
-    await #expect(throws: LLMError.decoding) { try await provider(http).complete(req) }
+    await #expect(throws: LLMError.decoding(detail: #"{"nope":1}"#)) { try await provider(http).complete(req) }
+}
+
+@Test func anthropicEmptyReplyReportsTheStopReason() async {
+    let refusal = MockHTTPClient(responses: [(200, json(#"{"content":[],"stop_reason":"refusal"}"#))])
+    await #expect(throws: LLMError.emptyResponse(reason: "refusal")) { try await provider(refusal).complete(req) }
+    let normal = MockHTTPClient(responses: [(200, json(#"{"content":[],"stop_reason":"end_turn"}"#))])
+    await #expect(throws: LLMError.emptyResponse()) { try await provider(normal).complete(req) }
 }
 
 @Test func anthropicMaps401() async {
     let http = MockHTTPClient(responses: [(401, json("{}"))])
-    await #expect(throws: LLMError.unauthorized) { try await provider(http).complete(req) }
+    await #expect(throws: LLMError.unauthorized()) { try await provider(http).complete(req) }
 }
 
 @Test func anthropicMapsErrorMessage() async {

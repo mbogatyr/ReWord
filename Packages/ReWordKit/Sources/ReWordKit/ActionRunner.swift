@@ -34,7 +34,12 @@ public protocol TextBridging: AnyObject {
 
 @MainActor
 public protocol UserNotifying: AnyObject {
-    func notify(_ body: String)
+    /// `title`: nil means the app name.
+    func notify(_ body: String, title: String?)
+}
+
+public extension UserNotifying {
+    func notify(_ body: String) { notify(body, title: nil) }
 }
 
 public enum RunnerState: Equatable, Sendable {
@@ -136,7 +141,7 @@ public final class ActionRunner {
         guard let selection = await bridge.captureSelection() else {
             if !isStale() {
                 log.error("run failed: no selection")
-                notifier.notify(UserMessages.noSelection)
+                notifier.notify(UserMessages.noSelection, title: UserMessages.errorTitle(action: action.name))
                 onEvent?(.failed(message: UserMessages.noSelection))
             }
             return
@@ -148,7 +153,7 @@ public final class ActionRunner {
         if length > config.maxTextLength {
             let message = UserMessages.textTooLong(length, limit: config.maxTextLength)
             log.error("run failed: selection too long (\(length, privacy: .public) > \(config.maxTextLength, privacy: .public))")
-            notifier.notify(message)
+            notifier.notify(message, title: UserMessages.errorTitle(action: action.name))
             onEvent?(.failed(message: message))
             return
         }
@@ -251,7 +256,7 @@ public final class ActionRunner {
 
             let result = ResponseCleaner.clean(raw, original: selection.text)
             if result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                throw LLMError.emptyResponse
+                throw LLMError.emptyResponse()
             }
 
             func entry(_ outcome: Outcome) -> HistoryEntry {
@@ -284,9 +289,12 @@ public final class ActionRunner {
                 log.notice("run cancelled after \(elapsedMs(), privacy: .public) ms")
                 return
             }
-            let message = UserMessages.text(for: error, provider: action.provider, model: usedModel)
-            log.error("run failed after \(elapsedMs(), privacy: .public) ms: \(String(describing: type(of: error)), privacy: .public): \(message, privacy: .public)")
-            notifier.notify(message)
+            // The log gets the short text; the provider's own words (which may quote the
+            // selection) go only to the user.
+            let summary = UserMessages.text(for: error, provider: action.provider, model: usedModel)
+            let message = UserMessages.detailedText(for: error, provider: action.provider, model: usedModel)
+            log.error("run failed after \(elapsedMs(), privacy: .public) ms: \(String(describing: type(of: error)), privacy: .public): \(summary, privacy: .public)")
+            notifier.notify(message, title: UserMessages.errorTitle(action: action.name))
             onEvent?(.failed(message: message))
         }
     }

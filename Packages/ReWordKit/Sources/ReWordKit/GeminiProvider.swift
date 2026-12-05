@@ -25,17 +25,24 @@ public struct GeminiProvider: LLMProvider {
         req.httpBody = try JSONSerialization.data(withJSONObject: payload)
 
         let data = try await http.perform(req)
-        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let candidates = obj["candidates"] as? [[String: Any]],
-              let first = candidates.first
-        else { throw LLMError.decoding }
-        if first["finishReason"] as? String == "MAX_TOKENS" { throw LLMError.truncated }
-        guard let content = first["content"] as? [String: Any],
-              let parts = content["parts"] as? [[String: Any]]
-        else { throw LLMError.decoding }
-        let text = parts.compactMap { $0["text"] as? String }.joined()
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else { throw LLMError.emptyResponse }
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw decodingError(data) }
+        guard let candidates = obj["candidates"] as? [[String: Any]], let first = candidates.first else {
+            // The prompt itself was blocked: no candidates, only the reason.
+            if let feedback = obj["promptFeedback"] as? [String: Any],
+               let block = clippedDetail(feedback["blockReason"] as? String) {
+                throw LLMError.emptyResponse(reason: block)
+            }
+            throw decodingError(data)
+        }
+        let finish = first["finishReason"] as? String
+        if finish == "MAX_TOKENS" { throw LLMError.truncated }
+        let parts = (first["content"] as? [String: Any])?["parts"] as? [[String: Any]]
+        let text = parts?.compactMap { $0["text"] as? String }.joined() ?? ""
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            // No parts and no reason why: not a reply we understand.
+            if parts == nil, finish == nil || finish == "STOP" { throw decodingError(data) }
+            throw LLMError.emptyResponse(reason: clippedDetail(finish == "STOP" ? nil : finish))
+        }
         return text
     }
 
@@ -43,7 +50,7 @@ public struct GeminiProvider: LLMProvider {
         let data = try await http.perform(makeRequest(path: "models", method: "GET", query: [URLQueryItem(name: "pageSize", value: "1000")]))
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = obj["models"] as? [[String: Any]]
-        else { throw LLMError.decoding }
+        else { throw decodingError(data) }
         return items.compactMap { item -> ModelInfo? in
             guard let name = item["name"] as? String,
                   let methods = item["supportedGenerationMethods"] as? [String],

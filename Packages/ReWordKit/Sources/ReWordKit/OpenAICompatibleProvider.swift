@@ -30,13 +30,19 @@ public struct OpenAICompatibleProvider: LLMProvider {
         let data = try await http.perform(req)
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = obj["choices"] as? [[String: Any]],
-              let first = choices.first,
-              let message = first["message"] as? [String: Any]
-        else { throw LLMError.decoding }
-        if first["finish_reason"] as? String == "length" { throw LLMError.truncated }
+              let first = choices.first
+        else { throw decodingError(data) }
+        // Routers (e.g. OpenRouter) report an upstream failure inside the choice of a 200 reply.
+        if let failure = providerErrorMessage(in: first) { throw LLMError.decoding(detail: failure) }
+        let finish = first["finish_reason"] as? String
+        if finish == "length" { throw LLMError.truncated }
+        guard let message = first["message"] as? [String: Any] else { throw decodingError(data) }
         guard let content = message["content"] as? String,
               !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else { throw LLMError.emptyResponse }
+        else {
+            let reason = clippedDetail(message["refusal"] as? String) ?? clippedDetail(finish == "stop" ? nil : finish)
+            throw LLMError.emptyResponse(reason: reason)
+        }
         return content
     }
 
@@ -44,7 +50,7 @@ public struct OpenAICompatibleProvider: LLMProvider {
         let data = try await http.perform(makeRequest(path: "models", method: "GET"))
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = obj["data"] as? [[String: Any]]
-        else { throw LLMError.decoding }
+        else { throw decodingError(data) }
         return items.compactMap { item -> ModelInfo? in
             guard let id = item["id"] as? String else { return nil }
             let created = (item["created"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }

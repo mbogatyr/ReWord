@@ -43,17 +43,27 @@ private func provider(_ http: MockHTTPClient) -> GeminiProvider {
 
 @Test func geminiWhitespaceOnlyIsEmptyResponse() async {
     let http = MockHTTPClient(responses: [(200, json(#"{"candidates":[{"content":{"parts":[{"text":"  "}]}}]}"#))])
-    await #expect(throws: LLMError.emptyResponse) { try await provider(http).complete(req) }
+    await #expect(throws: LLMError.emptyResponse()) { try await provider(http).complete(req) }
 }
 
 @Test func geminiMalformedIsDecoding() async {
     let http = MockHTTPClient(responses: [(200, json(#"{"candidates":[]}"#))])
-    await #expect(throws: LLMError.decoding) { try await provider(http).complete(req) }
+    await #expect(throws: LLMError.decoding(detail: #"{"candidates":[]}"#)) { try await provider(http).complete(req) }
+}
+
+@Test func geminiBlockedPromptReportsTheReason() async {
+    let http = MockHTTPClient(responses: [(200, json(#"{"promptFeedback":{"blockReason":"SAFETY"}}"#))])
+    await #expect(throws: LLMError.emptyResponse(reason: "SAFETY")) { try await provider(http).complete(req) }
+}
+
+@Test func geminiCandidateWithoutTextReportsTheFinishReason() async {
+    let http = MockHTTPClient(responses: [(200, json(#"{"candidates":[{"finishReason":"RECITATION"}]}"#))])
+    await #expect(throws: LLMError.emptyResponse(reason: "RECITATION")) { try await provider(http).complete(req) }
 }
 
 @Test func geminiMaps401() async {
     let http = MockHTTPClient(responses: [(401, json("{}"))])
-    await #expect(throws: LLMError.unauthorized) { try await provider(http).complete(req) }
+    await #expect(throws: LLMError.unauthorized()) { try await provider(http).complete(req) }
 }
 
 @Test func geminiCancellationBecomesCancellationError() async {

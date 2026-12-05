@@ -33,35 +33,59 @@ public protocol LLMProvider: Sendable {
 public enum LLMError: Error, Equatable {
     case missingAPIKey
     case missingBaseURL
-    case unauthorized
-    case rateLimited
+    /// `detail`: what the provider said (error message from the reply), if anything.
+    case unauthorized(detail: String? = nil)
+    case rateLimited(detail: String? = nil)
     case http(status: Int, message: String)
     case timeout
     case network(String)
-    case emptyResponse
+    /// `reason`: why the model gave no text (finish/stop/block reason, refusal), if reported.
+    case emptyResponse(reason: String? = nil)
     /// The model hit its output-token limit; the text is incomplete.
     case truncated
-    case decoding
+    /// `detail`: the provider's error message, or the start of the unexpected reply.
+    case decoding(detail: String? = nil)
     /// No model in the action, none saved as the provider default, and none could be picked.
     case noModelSelected
     /// The API key exists in the Keychain but reading it was denied or cancelled.
     case keychainAccessDenied
 }
 
-/// nil for 2xx; otherwise the mapped error.
+/// Longest provider text kept for the user (notification, menu).
+let providerDetailLimit = 300
+
+/// Trims and caps a provider-supplied text; nil when nothing is left.
+func clippedDetail(_ text: String?) -> String? {
+    guard let t = text?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+    return t.count > providerDetailLimit ? String(t.prefix(providerDetailLimit)) + "…" : t
+}
+
+/// The error message in a JSON reply: `{"error": {"message": …}}` or `{"error": "…"}`.
+func providerErrorMessage(in body: Data) -> String? {
+    guard let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
+    return providerErrorMessage(in: obj)
+}
+
+func providerErrorMessage(in obj: [String: Any]) -> String? {
+    if let err = obj["error"] as? [String: Any], let message = err["message"] as? String {
+        return clippedDetail(message)
+    }
+    return clippedDetail(obj["error"] as? String)
+}
+
+/// A reply that isn't in the expected shape: the provider's error message if it sent one
+/// (some routers report failures inside a 200 reply), otherwise the start of the reply.
+func decodingError(_ body: Data) -> LLMError {
+    .decoding(detail: providerErrorMessage(in: body) ?? clippedDetail(String(decoding: body, as: UTF8.self)))
+}
+
+/// nil for 2xx; otherwise the mapped error, carrying the provider's message when there is one.
 func mapHTTPStatus(_ status: Int, body: Data) -> LLMError? {
     if (200..<300).contains(status) { return nil }
-    if status == 401 || status == 403 { return .unauthorized }
-    if status == 429 { return .rateLimited }
-    if let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
-        if let err = obj["error"] as? [String: Any],
-           let message = err["message"] as? String, !message.isEmpty {
-            return .http(status: status, message: message)
-        }
-        if let message = obj["error"] as? String, !message.isEmpty {
-            return .http(status: status, message: message)
-        }
-    }
+    let message = providerErrorMessage(in: body)
+    if status == 401 || status == 403 { return .unauthorized(detail: message) }
+    if status == 429 { return .rateLimited(detail: message) }
+    if let message { return .http(status: status, message: message) }
     let text = String(decoding: body, as: UTF8.self)
     return .http(status: status, message: String(text.prefix(200)))
 }

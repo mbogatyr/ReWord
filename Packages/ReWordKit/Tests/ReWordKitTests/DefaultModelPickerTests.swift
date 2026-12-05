@@ -47,7 +47,7 @@ private func ids(_ list: [String]) -> [ModelInfo] { list.map { ModelInfo(id: $0)
         #expect(LLMError.http(status: 404, message: "models/x is not found").isModelNotFound)
         #expect(LLMError.http(status: 400, message: "The model `x` does not exist").isModelNotFound)
         #expect(!LLMError.http(status: 400, message: "bad request").isModelNotFound)
-        #expect(!LLMError.unauthorized.isModelNotFound)
+        #expect(!LLMError.unauthorized().isModelNotFound)
     }
 }
 

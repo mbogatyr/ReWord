@@ -197,7 +197,7 @@ private struct ProviderDetail: View {
                 // The check is done; choosing a default happens after, without holding the button.
                 await model.suggestDefaultModel(for: kind, from: checked.models, using: checked.provider)
             } catch {
-                status = UserMessages.text(for: error, provider: kind)
+                status = UserMessages.detailedText(for: error, provider: kind)
                 checking = false
             }
         }

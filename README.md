@@ -43,7 +43,7 @@ If an action has no model, the provider's default model is used. If that isn't s
 - The selected text length is limited (20,000 characters by default, configurable in General); longer text isn't sent.
 - History is kept in memory only and is erased on quit — selected text never reaches the disk.
 - Plain text only (formatting isn't preserved).
-- On an error the icon flashes red, a sound plays, and the menu shows a "⚠ …" item with the error text.
+- On an error the icon flashes red, a sound plays, a notification titled with the action shows the error and what the provider replied, and the menu shows a "⚠ …" item with the same text.
 
 ## LM Studio
 

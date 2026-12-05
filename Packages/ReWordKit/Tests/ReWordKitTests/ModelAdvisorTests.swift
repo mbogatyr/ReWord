@@ -12,7 +12,7 @@ final class AdvisorProvider: LLMProvider, @unchecked Sendable {
     func complete(_ request: CompletionRequest) async throws -> String {
         let next: Result<String, Error> = lock.withLock {
             _asked.append(request)
-            return script.isEmpty ? .failure(LLMError.emptyResponse) : script.removeFirst()
+            return script.isEmpty ? .failure(LLMError.emptyResponse()) : script.removeFirst()
         }
         return try next.get()
     }
@@ -57,7 +57,7 @@ private func day(_ n: Int) -> Date { Date(timeIntervalSince1970: TimeInterval(n)
     }
 
     @Test func errorFallsBackToTheRule() async throws {
-        let provider = AdvisorProvider([.failure(LLMError.rateLimited)])
+        let provider = AdvisorProvider([.failure(LLMError.rateLimited())])
         let choice = try await ModelAdvisor.chooseDefault(for: .openAI, models: openAI, provider: provider)
         #expect(choice == DefaultModelPicker.pick(for: .openAI, models: openAI))
         #expect(provider.asked.count == 1)

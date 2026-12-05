@@ -69,7 +69,8 @@ final class FakeBridge: TextBridging {
 @MainActor
 final class FakeNotifier: UserNotifying {
     var messages: [String] = []
-    func notify(_ body: String) { messages.append(body) }
+    var titles: [String?] = []
+    func notify(_ body: String, title: String?) { messages.append(body); titles.append(title) }
 }
 
 final class FakePreparer: LocalModelPreparing, @unchecked Sendable {
@@ -221,9 +222,9 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
 
     @Test func providerErrorEmitsStartedThenFailed() async {
         let h = Harness()
-        h.provider.result = .failure(LLMError.unauthorized)
+        h.provider.result = .failure(LLMError.unauthorized())
         await h.runner.run(action())
-        #expect(h.events.seen == [.started, .failed(message: UserMessages.text(for: LLMError.unauthorized, provider: .anthropic))])
+        #expect(h.events.seen == [.started, .failed(message: UserMessages.text(for: LLMError.unauthorized(), provider: .anthropic))])
     }
 
     @Test func tooLongTextEmitsOnlyFailed() async {
@@ -342,11 +343,24 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
 
     @Test func providerErrorNotifiesWithoutTouchingText() async {
         let h = Harness()
-        h.provider.result = .failure(LLMError.unauthorized)
+        h.provider.result = .failure(LLMError.unauthorized())
         await h.runner.run(action())
         #expect(h.bridge.replaced.isEmpty)
         #expect(h.history.entries.isEmpty)
-        #expect(h.notifier.messages == [UserMessages.text(for: LLMError.unauthorized, provider: .anthropic)])
+        #expect(h.notifier.messages == [UserMessages.text(for: LLMError.unauthorized(), provider: .anthropic)])
+    }
+
+    @Test func providerErrorNotificationShowsActionAndProviderMessage() async {
+        let h = Harness()
+        let error = LLMError.unauthorized(detail: "Invalid x-api-key")
+        h.provider.result = .failure(error)
+        let a = action()
+        await h.runner.run(a)
+        let detailed = UserMessages.detailedText(for: error, provider: .anthropic)
+        #expect(detailed.hasSuffix("Invalid x-api-key"))
+        #expect(h.notifier.messages == [detailed])
+        #expect(h.notifier.titles == [UserMessages.errorTitle(action: a.name)])
+        #expect(h.events.seen.last == .failed(message: detailed))
     }
 
     @Test func emptyResultIsError() async {
@@ -354,7 +368,7 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         await h.runner.run(action())
         #expect(h.bridge.replaced.isEmpty)
         #expect(h.history.entries.isEmpty)
-        #expect(h.notifier.messages == [UserMessages.text(for: LLMError.emptyResponse, provider: .anthropic)])
+        #expect(h.notifier.messages == [UserMessages.text(for: LLMError.emptyResponse(), provider: .anthropic)])
     }
 
     @Test func serverStartIsAnnounced() async {
@@ -671,7 +685,7 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
 
     @Test func otherErrorsDoNotTriggerReplacement() async {
         let h = Harness(defaultModels: [.anthropic: "claude-old"], models: [ModelInfo(id: "claude-new")])
-        h.provider.result = .failure(LLMError.rateLimited)
+        h.provider.result = .failure(LLMError.rateLimited())
         await h.runner.run(action(.anthropic, model: ""))
         #expect(h.provider.listCalls == 0)
         #expect(h.remembered.entries.isEmpty)
@@ -679,10 +693,10 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
 
     @Test func autoPickIsRememberedOnlyAfterSuccess() async {
         let h = Harness(models: [ModelInfo(id: "gemini-2.5-flash")])
-        h.provider.result = .failure(LLMError.unauthorized)
+        h.provider.result = .failure(LLMError.unauthorized())
         await h.runner.run(action(.gemini, model: ""))
         #expect(h.remembered.entries.isEmpty)
-        #expect(h.events.seen.last == .failed(message: UserMessages.text(for: LLMError.unauthorized, provider: .gemini)))
+        #expect(h.events.seen.last == .failed(message: UserMessages.text(for: LLMError.unauthorized(), provider: .gemini)))
 
         let ok = Harness(models: [ModelInfo(id: "gemini-2.5-flash")])
         await ok.runner.run(action(.gemini, model: ""))

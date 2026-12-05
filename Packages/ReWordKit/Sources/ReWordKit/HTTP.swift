@@ -10,7 +10,7 @@ public struct URLSessionHTTPClient: HTTPClient {
     public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         // URLSession honors request.timeoutInterval.
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw LLMError.decoding }
+        guard let http = response as? HTTPURLResponse else { throw LLMError.decoding() }
         return (data, http)
     }
 }
