@@ -4,7 +4,13 @@ A macOS menu bar app: select text in any app, press a hotkey, and ReWord sends t
 
 Local models through LM Studio are free, need no API keys, and your text never leaves your Mac.
 
-## Requirements
+## Download
+
+**[Download ReWord.dmg](https://github.com/mbogatyr/ReWord/releases/latest/download/ReWord.dmg)** — the latest release, for macOS 26 on Apple silicon or Intel. Other versions and checksums are on the [Releases](https://github.com/mbogatyr/ReWord/releases) page.
+
+Open the DMG and drag ReWord to Applications. The build isn't notarized by Apple, so macOS blocks it the first time: open ReWord, then go to System Settings → Privacy & Security and click **Open Anyway**. Then continue with [First launch](#first-launch).
+
+## Build requirements
 
 - macOS 26, Xcode
 - XcodeGen: `brew install xcodegen`
