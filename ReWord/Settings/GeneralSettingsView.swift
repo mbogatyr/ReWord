@@ -87,6 +87,7 @@ struct GeneralSettingsView: View {
             model.applyHistoryLimit()
             model.scheduleSettingsSave()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refreshNotifications() }
         .onChange(of: language) { _, new in LanguagePreference.set(new) }
         .onDisappear { model.flushPendingEdits() }
         .onAppear { refreshLogin(requested: nil); model.refreshAccessibility(); refreshNotifications() }

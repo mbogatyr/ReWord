@@ -70,12 +70,11 @@ private struct ProviderRow: View {
         LabeledContent("Модель по умолчанию") {
             HStack {
                 TextField("Модель по умолчанию", text: model.defaultModelBinding(for: kind),
-                          prompt: Text(kind == .lmStudio || kind == .custom ? "Не выбрана" : "Выберется при первом запуске"))
+                          prompt: kind == .lmStudio || kind == .custom ? Text("Не выбрана") : Text("Выберется при первом запуске"))
                     .labelsHidden()
-                    .onSubmit { model.scheduleSettingsSave() }
                 Menu {
                     ForEach(models, id: \.self) { m in
-                        Button(m) { model.defaultModelBinding(for: kind).wrappedValue = m; model.scheduleSettingsSave() }
+                        Button(m) { model.defaultModelBinding(for: kind).wrappedValue = m }
                     }
                 } label: { Image(systemName: "list.bullet") }
                     .menuIndicator(.hidden).fixedSize()
@@ -83,7 +82,6 @@ private struct ProviderRow: View {
                 Button(loadingModels ? "Загружаю…" : "Загрузить список") { loadModels() }.disabled(loadingModels)
             }
         }
-        .onChange(of: model.settings.defaultModels) { _, _ in model.scheduleSettingsSave() }
         if let modelsError { Text(modelsError).font(.caption).foregroundStyle(.red) }
     }
 

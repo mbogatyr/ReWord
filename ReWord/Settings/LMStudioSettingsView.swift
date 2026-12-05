@@ -29,7 +29,6 @@ struct LMStudioSettingsView: View {
         .formStyle(.grouped)
         .onChange(of: model.settings.lmIdleMinutes) { _, _ in model.scheduleSettingsSave() }
         .onChange(of: model.settings.lmsPath) { _, _ in model.scheduleSettingsSave() }
-        .onChange(of: model.settings.defaultModels) { _, _ in model.scheduleSettingsSave() }
         .onDisappear { model.flushPendingEdits() }
         .task { await model.refreshLMStudio() }
     }

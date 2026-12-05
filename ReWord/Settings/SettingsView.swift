@@ -15,5 +15,6 @@ struct SettingsView: View {
                 .tabItem { Label("Общие", systemImage: "gearshape") }
         }
         .frame(width: 640, height: 460)
+        .onChange(of: model.settings.defaultModels) { _, _ in model.scheduleSettingsSave() }
     }
 }
