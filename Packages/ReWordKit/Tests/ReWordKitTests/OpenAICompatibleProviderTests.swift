@@ -100,7 +100,7 @@ private func provider(_ http: MockHTTPClient, key: String? = "sk-1") -> OpenAICo
 
 @Test func malformedBodyIsDecoding() async {
     let http = MockHTTPClient(responses: [(200, json(#"{"nope":1}"#))])
-    await #expect(throws: LLMError.decoding(detail: #"{"nope":1}"#)) { try await provider(http).complete(req) }
+    await #expect(throws: LLMError.decoding()) { try await provider(http).complete(req) }
 }
 
 @Test func errorInsideA200ReplyKeepsTheProviderMessage() async {

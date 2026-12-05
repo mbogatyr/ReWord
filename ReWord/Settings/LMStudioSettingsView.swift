@@ -153,7 +153,7 @@ struct LMStudioSettingsView: View {
             do {
                 checkResult = .success(try await model.checkProvider(.lmStudio).models.count)
             } catch {
-                checkResult = .failure(CheckFailure(message: UserMessages.text(for: error, provider: .lmStudio)))
+                checkResult = .failure(CheckFailure(message: UserMessages.detailedText(for: error, provider: .lmStudio)))
             }
             await model.refreshLMStudio()
             checking = false

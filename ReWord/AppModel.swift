@@ -216,7 +216,7 @@ final class AppModel {
     func perform(_ action: Action) {
         refreshAccessibility()
         guard accessibilityGranted else {
-            notifier.notify(UserMessages.accessibilityMissing)
+            notifier.notify(UserMessages.accessibilityMissing, title: UserMessages.errorTitle(action: action.name))
             reportFailure(UserMessages.accessibilityMissing)
             return
         }

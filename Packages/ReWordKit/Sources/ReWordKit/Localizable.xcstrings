@@ -1,18 +1,18 @@
 {
   "sourceLanguage": "ru",
   "strings": {
-    "Ошибка: %@": {
+    "Не удалось выполнить «%@»": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ошибка: %@"
+            "value": "Не удалось выполнить «%@»"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Error: %@"
+            "value": "Couldn’t run “%@”"
           }
         }
       }
@@ -273,18 +273,18 @@
         }
       }
     },
-    "%@ вернул ошибку %lld: %@": {
+    "%@ вернул ошибку %lld": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ вернул ошибку %lld: %@"
+            "value": "%@ вернул ошибку %lld"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ returned error %lld: %@"
+            "value": "%@ returned error %lld"
           }
         }
       }

@@ -21,7 +21,7 @@ public enum UserMessages {
 
     /// Notification title for a failed action.
     public static func errorTitle(action: String) -> String {
-        action.isEmpty ? "ReWord" : L10n.string("Ошибка: \(action)")
+        action.isEmpty ? "ReWord" : L10n.string("Не удалось выполнить «\(action)»")
     }
 
     /// What the user sees (notification, menu, Settings): `text(for:)` plus what the provider
@@ -33,6 +33,8 @@ public enum UserMessages {
         switch e {
         case .unauthorized(let detail?), .rateLimited(let detail?):
             return summary + "\n" + L10n.string("Ответ \(p): \(detail)")
+        case .http(_, let message) where clippedDetail(message) != nil:
+            return summary + "\n" + L10n.string("Ответ \(p): \(clippedDetail(message)!)")
         case .emptyResponse(let reason?):
             return L10n.string("Модель вернула пустой ответ (причина: \(reason))")
         case .decoding(let detail?):
@@ -57,7 +59,7 @@ public enum UserMessages {
                 let seconds = Int(ProviderFactory.timeout(for: provider))
                 return L10n.string("\(p) не ответил за \(seconds) с — модель \(model) может долго думать; выберите более быструю")
             case .network(let m): return L10n.string("Нет связи с \(p): \(m)")
-            case .http(let s, let m): return L10n.string("\(p) вернул ошибку \(s): \(m)")
+            case .http(let s, _): return L10n.string("\(p) вернул ошибку \(s)")
             case .emptyResponse: return L10n.string("Модель вернула пустой ответ.")
             case .truncated: return L10n.string("Ответ модели обрезан — текст не изменён")
             case .noModelSelected: return L10n.string("Для \(p) не выбрана модель — выберите её в действии или в Настройках → AI-провайдеры")

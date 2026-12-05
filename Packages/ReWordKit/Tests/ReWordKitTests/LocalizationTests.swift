@@ -49,8 +49,8 @@ private func englishBundle() throws -> Bundle {
     let en = try englishBundle()
     let p = "OpenAI"
     #expect(String(localized: "Не задан адрес для \(p).", bundle: en) == "No address set for OpenAI.")
-    let s = 500, m = "x"
-    #expect(String(localized: "\(p) вернул ошибку \(s): \(m)", bundle: en) == "OpenAI returned error 500: x")
+    let s = 500
+    #expect(String(localized: "\(p) вернул ошибку \(s)", bundle: en) == "OpenAI returned error 500")
     let secs = 180, model = "o3"
     #expect(String(localized: "\(p) не ответил за \(secs) с — модель \(model) может долго думать; выберите более быструю", bundle: en)
             == "OpenAI did not respond within 180 s — the model o3 may be thinking for a long time; choose a faster one")

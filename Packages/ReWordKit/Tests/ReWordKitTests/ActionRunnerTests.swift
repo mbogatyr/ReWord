@@ -547,7 +547,7 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         #expect(UserMessages.text(for: LMStudioError.serverStartFailed("d"), provider: .lmStudio) == L10n.string("Не удалось запустить сервер LM Studio: \("d")"))
         #expect(UserMessages.text(for: LMStudioError.loadFailed(model: "m", details: "d"), provider: .lmStudio) == L10n.string("LM Studio не загрузил \("m"): \("d")"))
         #expect(UserMessages.text(for: LMStudioError.cliNotFound("/p"), provider: .lmStudio) == L10n.string("Не найдена утилита lms: \("/p")"))
-        #expect(UserMessages.text(for: LLMError.http(status: 500, message: "x"), provider: .openAI) == L10n.string("\("OpenAI") вернул ошибку \(500): \("x")"))
+        #expect(UserMessages.text(for: LLMError.http(status: 500, message: "x"), provider: .openAI) == L10n.string("\("OpenAI") вернул ошибку \(500)"))
         #expect(UserMessages.text(for: LLMError.truncated, provider: .gemini) == L10n.string("Ответ модели обрезан — текст не изменён"))
     }
 }
@@ -660,7 +660,7 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         // Request, question (fails too → the rule decides), one retry only.
         #expect(h.provider.requests.map(\.model) == ["claude-haiku-4-5", "claude-haiku-5-5", "claude-haiku-5-5"])
         #expect(h.remembered.entries.isEmpty)
-        #expect(h.notifier.messages == [UserMessages.text(for: gone, provider: .anthropic, model: "claude-haiku-5-5")])
+        #expect(h.notifier.messages == [UserMessages.detailedText(for: gone, provider: .anthropic, model: "claude-haiku-5-5")])
     }
 
     @Test func noReplacementAvailableReportsTheOriginalError() async {
@@ -669,7 +669,7 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         h.provider.result = .failure(gone)
         await h.runner.run(action(.anthropic, model: ""))
         #expect(h.provider.requests.map(\.model) == ["claude-haiku-4-5"])
-        #expect(h.notifier.messages == [UserMessages.text(for: gone, provider: .anthropic, model: "claude-haiku-4-5")])
+        #expect(h.notifier.messages == [UserMessages.detailedText(for: gone, provider: .anthropic, model: "claude-haiku-4-5")])
     }
 
     @Test func explicitModelIsNeverReplaced() async {
@@ -680,7 +680,7 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         #expect(h.provider.listCalls == 0)
         #expect(h.provider.requests.map(\.model) == ["claude-mine"])
         #expect(h.remembered.entries.isEmpty)
-        #expect(h.notifier.messages == [UserMessages.text(for: gone, provider: .anthropic, model: "claude-mine")])
+        #expect(h.notifier.messages == [UserMessages.detailedText(for: gone, provider: .anthropic, model: "claude-mine")])
     }
 
     @Test func otherErrorsDoNotTriggerReplacement() async {

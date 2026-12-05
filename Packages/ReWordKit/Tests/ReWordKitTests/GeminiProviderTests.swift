@@ -48,7 +48,7 @@ private func provider(_ http: MockHTTPClient) -> GeminiProvider {
 
 @Test func geminiMalformedIsDecoding() async {
     let http = MockHTTPClient(responses: [(200, json(#"{"candidates":[]}"#))])
-    await #expect(throws: LLMError.decoding(detail: #"{"candidates":[]}"#)) { try await provider(http).complete(req) }
+    await #expect(throws: LLMError.decoding()) { try await provider(http).complete(req) }
 }
 
 @Test func geminiBlockedPromptReportsTheReason() async {

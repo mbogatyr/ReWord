@@ -237,7 +237,7 @@ public final class ActionRunner {
                     throw CancellationError()
                 } catch {
                     // Couldn't choose a replacement: report the original "model not found".
-                    log.error("choosing a replacement failed: \(String(describing: error), privacy: .public)")
+                    log.error("choosing a replacement failed: \(String(describing: type(of: error)), privacy: .public): \(UserMessages.text(for: error, provider: action.provider), privacy: .public)")
                     throw gone
                 }
                 if isStale() { return }

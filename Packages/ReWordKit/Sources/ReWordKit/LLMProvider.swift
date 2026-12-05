@@ -43,7 +43,7 @@ public enum LLMError: Error, Equatable {
     case emptyResponse(reason: String? = nil)
     /// The model hit its output-token limit; the text is incomplete.
     case truncated
-    /// `detail`: the provider's error message, or the start of the unexpected reply.
+    /// `detail`: the provider's error message found in the unexpected reply, if any.
     case decoding(detail: String? = nil)
     /// No model in the action, none saved as the provider default, and none could be picked.
     case noModelSelected
@@ -73,10 +73,11 @@ func providerErrorMessage(in obj: [String: Any]) -> String? {
     return clippedDetail(obj["error"] as? String)
 }
 
-/// A reply that isn't in the expected shape: the provider's error message if it sent one
-/// (some routers report failures inside a 200 reply), otherwise the start of the reply.
+/// A 2xx reply that isn't in the expected shape. Its detail is the provider's error message if it
+/// sent one (some routers report failures inside a 200 reply) — never the reply itself: that is
+/// the model's output, i.e. the rewritten selection, and notifications are kept on disk.
 func decodingError(_ body: Data) -> LLMError {
-    .decoding(detail: providerErrorMessage(in: body) ?? clippedDetail(String(decoding: body, as: UTF8.self)))
+    .decoding(detail: providerErrorMessage(in: body))
 }
 
 /// nil for 2xx; otherwise the mapped error, carrying the provider's message when there is one.
