@@ -4,6 +4,7 @@ public enum UserMessages {
     public static let noSelection = L10n.string("Нет выделенного текста")
     public static let savedToHistory = L10n.string("Окно сменилось — результат сохранён в истории")
     public static let copied = L10n.string("Результат скопирован в буфер обмена")
+    public static let startingLMStudio = L10n.string("Запускается сервер LM Studio — это может занять несколько секунд")
     public static let accessibilityMissing = L10n.string("Нет доступа к Универсальному доступу — выдайте его в меню ReWord")
 
     public static func modelReplaced(provider: ProviderKind, old: String, new: String) -> String {

@@ -63,8 +63,17 @@ private final class Flag: @unchecked Sendable {
 @Test func prepareStartsServerWhenDown() async throws {
     let http = MockHTTPClient(replies: [.failure(URLError(.cannotConnectToHost)), .response(status: 200, body: Data())])
     let runner = MockCommandRunner([["ps"]: [ps([("m", "m")])]])
-    try await manager(runner, http).prepare(model: "m") {}
+    let starting = Flag()
+    try await manager(runner, http).prepare(model: "m", onServerStarting: { starting.set() }, onLoadingStarted: {})
     #expect(runner.calls.first == ["server", "start"])
+    #expect(starting.value)
+}
+
+@Test func runningServerIsNotAnnounced() async throws {
+    let runner = MockCommandRunner([["ps"]: [ps([("m", "m")])]])
+    let starting = Flag()
+    try await manager(runner, ok()).prepare(model: "m", onServerStarting: { starting.set() }, onLoadingStarted: {})
+    #expect(!starting.value)
 }
 
 @Test func startServerFailsWhenNeverResponds() async {
@@ -138,6 +147,14 @@ private final class Flag: @unchecked Sendable {
     await m.update(lmsPath: "/opt/lms", idleMinutes: 5)
     try await m.load("x", auto: true)
     #expect(runner.calls.last?.suffix(2) == ["--ttl", "300"])
+}
+
+@Test func zeroIdleMinutesLoadsWithoutTTL() async throws {
+    let runner = MockCommandRunner()
+    let m = manager(runner, ok())
+    await m.update(lmsPath: "/opt/lms", idleMinutes: 0)
+    try await m.load("x", auto: true)
+    #expect(runner.calls.last == ["load", "x", "--identifier", "x", "-y"])
 }
 
 @Test func updateBaseURLAffectsServerCheck() async {

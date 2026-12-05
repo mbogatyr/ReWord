@@ -1,20 +1,65 @@
 import ReWordKit
 import SwiftUI
 
+/// Providers on the left with their status, the selected one's settings on the right
+/// (LM Studio has its own tab).
 struct ProvidersSettingsView: View {
     let model: AppModel
+    @State private var selected: ProviderKind? = .openAI
+
+    private static let kinds = ProviderKind.allCases.filter { $0 != .lmStudio }
 
     var body: some View {
-        Form {
-            ForEach(ProviderKind.allCases, id: \.self) { kind in
-                Section(kind.displayName) { ProviderRow(model: model, kind: kind) }
+        SettingsListPane {
+            List(selection: $selected) {
+                ForEach(Self.kinds, id: \.self) { kind in
+                    let ready = model.isConfigured(kind)
+                    Label {
+                        Text(kind.displayName).lineLimit(2)
+                    } icon: {
+                        Image(systemName: ready ? "checkmark.circle.fill" : "circle.dashed")
+                            .foregroundStyle(ready ? Color.green : Color.secondary)
+                    }
+                    .tag(kind)
+                    .listRowSeparator(.hidden)
+                }
             }
+        } detail: {
+            Form {
+                if let selected {
+                    // A fresh view per provider: switching commits the previous one's edits (onDisappear).
+                    ProviderDetail(model: model, kind: selected).id(selected)
+                }
+            }
+            .formStyle(.grouped)
         }
-        .formStyle(.grouped)
     }
 }
 
 extension AppModel {
+    /// Ready to use: the API key is stored, or (custom provider) an address is set. LM Studio always is.
+    func isConfigured(_ kind: ProviderKind) -> Bool {
+        kind == .custom ? settings.baseURLs[.custom] != nil : hasCredentials(kind)
+    }
+
+    /// Stores a typed provider address: empty or the provider's default means "default" (nil).
+    /// Returns false (and stores nothing) for an address that isn't http(s) with a host.
+    @discardableResult
+    func commitBaseURL(_ text: String, for kind: ProviderKind) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var stored: URL?
+        if !trimmed.isEmpty {
+            guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
+                  scheme == "http" || scheme == "https", url.host?.isEmpty == false else { return false }
+            stored = url == kind.defaultBaseURL ? nil : url
+        }
+        if settings.baseURLs[kind] != stored {
+            settings.baseURLs[kind] = stored
+            saveSettings()
+        }
+        return true
+    }
+
     /// Two-way binding to `settings.defaultModels[kind]`, where empty means "not chosen".
     func defaultModelBinding(for kind: ProviderKind) -> Binding<String> {
         Binding(
@@ -23,7 +68,8 @@ extension AppModel {
     }
 }
 
-private struct ProviderRow: View {
+/// Key, address, «Проверить» and default model of one cloud or custom provider.
+private struct ProviderDetail: View {
     let model: AppModel
     let kind: ProviderKind
     @State private var key = ""
@@ -39,28 +85,39 @@ private struct ProviderRow: View {
     @FocusState private var urlFocused: Bool
 
     var body: some View {
-        if kind != .lmStudio {
-            SecureField(kind.needsAPIKey ? "API-ключ" : "API-ключ (необязательно)", text: $key)
-                .disabled(!keyLoaded)
-                .focused($keyFocused)
-                .onSubmit(commitKey)
-                .onChange(of: keyFocused) { _, f in if !f { commitKey() } }
+        Section {
+            LabeledContent(kind.needsAPIKey ? "API-ключ" : "API-ключ (необязательно)") {
+                // Half the row at most: a long key shows as a short row of dots, not a full line.
+                SecureField(kind.needsAPIKey ? "API-ключ" : "API-ключ (необязательно)", text: $key)
+                    .labelsHidden()
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 210)
+                    .disabled(!keyLoaded)
+                    .focused($keyFocused)
+                    .onSubmit(commitKey)
+                    .onChange(of: keyFocused) { _, f in if !f { commitKey() } }
+            }
             if let keyError { Text(keyError).font(.caption).foregroundStyle(.red) }
-        }
-        TextField("Адрес", text: $urlText,
-                  prompt: Text(kind.defaultBaseURL?.absoluteString ?? "https://…/v1"))
-            .focused($urlFocused)
-            .onSubmit(commitURL)
-            .onChange(of: urlFocused) { _, f in if !f { commitURL() } }
-        if urlInvalid { Text("Неверный адрес").font(.caption).foregroundStyle(.red) }
-        HStack {
-            Button("Проверить") { check() }.disabled(checking)
-            Text(status).font(.callout).foregroundStyle(status.hasPrefix("✓") ? .green : .secondary)
+            // The real address (the default included), as on the LM Studio tab.
+            TextField("Адрес", text: $urlText, prompt: Text(verbatim: "https://…/v1"))
+                .focused($urlFocused)
+                .onSubmit(commitURL)
+                .onChange(of: urlFocused) { _, f in if !f { commitURL() } }
+            if urlInvalid { Text("Неверный адрес").font(.caption).foregroundStyle(.red) }
+            HStack(alignment: .firstTextBaseline) {
+                if checking { ProgressView().controlSize(.small) }
+                Text(status)
+                    .font(.callout)
+                    .foregroundStyle(status.hasPrefix("✓") ? Color.green : Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Проверить") { check() }.disabled(checking)
+            }
         }
         .task {
             // Off the main actor: the read may wait on a Keychain prompt. A failed read leaves the
             // field empty with loadedKey "", so commitKey never deletes the stored key.
-            guard kind != .lmStudio, !keyLoaded else { return }
+            guard !keyLoaded else { return }
             do {
                 key = try await model.readAPIKey(for: kind) ?? ""
             } catch {
@@ -71,18 +128,20 @@ private struct ProviderRow: View {
             keyLoaded = true
         }
         .onAppear {
-            urlText = model.settings.baseURLs[kind]?.absoluteString ?? ""
+            urlText = model.settings.baseURL(for: kind)?.absoluteString ?? ""
             model.registerFlusher("provider-\(kind.rawValue)") { commitKey(); commitURL() }
         }
         .onDisappear {
             commitKey(); commitURL()
             model.unregisterFlusher("provider-\(kind.rawValue)")
         }
-        LabeledContent("Модель по умолчанию") {
-            ModelChooser(kind: kind, selection: model.defaultModelBinding(for: kind),
-                         emptyTitle: kind == .lmStudio || kind == .custom
-                            ? String(localized: "Не выбрана") : String(localized: "Выберется при первом запуске"),
-                         load: { try await model.listModels(for: $0) })
+        Section {
+            LabeledContent("Модель по умолчанию") {
+                ModelChooser(kind: kind, selection: model.defaultModelBinding(for: kind),
+                             emptyTitle: kind == .custom
+                                ? String(localized: "Не выбрана") : String(localized: "Выберется при первом запуске"),
+                             load: { try await model.listModels(for: $0) })
+            }
         }
     }
 
@@ -96,38 +155,21 @@ private struct ProviderRow: View {
             try model.secrets.setAPIKey(trimmed, for: kind)
             loadedKey = trimmed
             keyError = nil
+            model.refreshKeyPresence()
         } catch {
             keyError = String(localized: "Не удалось сохранить ключ в Keychain")
         }
     }
 
     private func commitURL() {
-        let trimmed = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            urlInvalid = false
-            if model.settings.baseURLs[kind] != nil {
-                model.settings.baseURLs[kind] = nil
-                model.saveSettings()
-            }
-            return
-        }
-        guard let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https", url.host?.isEmpty == false else {
-            urlInvalid = true
-            return
-        }
-        urlInvalid = false
-        if model.settings.baseURLs[kind] != url {
-            model.settings.baseURLs[kind] = url
-            model.saveSettings()
-        }
+        urlInvalid = !model.commitBaseURL(urlText, for: kind)
     }
 
     private func check() {
         commitKey(); commitURL()
         guard !urlInvalid else { return }
         checking = true
-        status = String(localized: "Проверяю…")
+        status = ""
         Task {
             do {
                 let checked = try await model.checkProvider(kind)

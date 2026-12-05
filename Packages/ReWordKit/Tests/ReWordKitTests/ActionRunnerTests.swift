@@ -79,13 +79,16 @@ final class FakePreparer: LocalModelPreparing, @unchecked Sendable {
     var error: Error?
     var gate: AsyncGate?
     var announceLoading = false
+    var announceServerStart = false
     let log: EventLog
 
     init(log: EventLog) { self.log = log }
 
-    func prepare(model: String, onLoadingStarted: @escaping @Sendable () async -> Void) async throws {
+    func prepare(model: String, onServerStarting: @escaping @Sendable () async -> Void,
+                 onLoadingStarted: @escaping @Sendable () async -> Void) async throws {
         log.add("prepare")
         lock.withLock { _models.append(model) }
+        if announceServerStart { await onServerStarting() }
         if announceLoading { await onLoadingStarted() }
         if let gate { await gate.pass() }  // ignores cancellation, like the lms subprocess runner
         if let error { throw error }
@@ -342,6 +345,18 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         #expect(h.bridge.replaced.isEmpty)
         #expect(h.history.entries.isEmpty)
         #expect(h.notifier.messages == [UserMessages.text(for: LLMError.emptyResponse, provider: .anthropic)])
+    }
+
+    @Test func serverStartIsAnnounced() async {
+        let h = Harness()
+        h.preparer.announceServerStart = true
+        await h.runner.run(action(.lmStudio, model: "google/gemma-4-e4b"))
+        #expect(h.notifier.messages == [UserMessages.startingLMStudio])
+        #expect(h.events.seen == [.started, .succeeded])
+
+        let running = Harness()
+        await running.runner.run(action(.lmStudio, model: "google/gemma-4-e4b"))
+        #expect(running.notifier.messages.isEmpty)
     }
 
     @Test func lmStudioPreparesModelFirst() async {

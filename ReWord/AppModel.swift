@@ -10,8 +10,8 @@ final class AppModel {
     var settings: AppSettings
     var history: HistoryLog
     var lmServerRunning = false
-    var lmDownloaded: [LMModel] = []
-    var lmLoaded: [LMLoadedModel] = []
+    /// Providers with a stored API key (checked without reading the keys).
+    private(set) var providersWithKey: Set<ProviderKind> = []
     var accessibilityGranted = AccessibilityPermission.isGranted
     /// Bumped whenever a stored hotkey changes, so the menu re-reads shortcut labels.
     var shortcutsRevision = 0
@@ -115,7 +115,7 @@ final class AppModel {
 
         runner.onStateChange = { [weak self] state in
             self?.hotkeys.setCancelEnabled(state != .idle)
-            if state == .idle { Task { await self?.refreshLMStudioPassively() } }
+            if state == .idle { Task { await self?.refreshLMStudio() } }
         }
         runner.onEvent = { [weak self] event in
             guard let self else { return }
@@ -145,6 +145,7 @@ final class AppModel {
             reportFailure(message)
         }
         syncHotkeys()
+        refreshKeyPresence()
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.refreshAccessibility() }
         }
@@ -158,7 +159,7 @@ final class AppModel {
                                                object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.shortcutsRevision += 1 }
         }
-        Task { await refreshLMStudioPassively() }
+        Task { await refreshLMStudio() }
         startPolling()
     }
 
@@ -290,9 +291,7 @@ final class AppModel {
     /// For LM Studio: the downloaded models (`lms ls`), since a stopped server lists nothing.
     func listModels(for kind: ProviderKind) async throws -> [String] {
         if kind == .lmStudio {
-            let downloaded = try await lmStudio.downloadedModels()
-            lmDownloaded = downloaded
-            return downloaded.map(\.modelKey)
+            return try await lmStudio.downloadedModels().map(\.modelKey)
         }
         return try await makeProvider(kind).listModels().map(\.id)
     }
@@ -316,6 +315,22 @@ final class AppModel {
             return (try await provider.listModels(), provider)
         } catch LLMError.network where kind == .lmStudio {
             throw LMStudioError.serverNotRunning
+        }
+    }
+
+    /// Usable in an action: no key needed (LM Studio, custom) or a key is stored.
+    func hasCredentials(_ kind: ProviderKind) -> Bool {
+        !kind.needsAPIKey || providersWithKey.contains(kind)
+    }
+
+    /// Re-checks which providers have a key; call after a key is saved or deleted.
+    func refreshKeyPresence() {
+        let secrets = secrets
+        Task {
+            let present = await Task.detached(priority: .utility) {
+                Set(ProviderKind.allCases.filter { $0.needsAPIKey && secrets.hasAPIKey(for: $0) })
+            }.value
+            providersWithKey = present
         }
     }
 
@@ -358,25 +373,16 @@ final class AppModel {
     // MARK: LM Studio
 
     // `lms` wakes the LM Studio background service on every call, so it runs only for explicit
-    // user actions (menu, Settings, «Обновить») and when an LM Studio action runs (`prepare`).
+    // user actions (start/stop, the model list in Settings) and when an LM Studio action runs.
 
-    /// Explicit full refresh: server status, downloaded models (`lms ls`) and loaded models.
+    /// Server status over HTTP (never `lms`): on launch, after runs, while polling, in Settings.
     func refreshLMStudio() async {
         lmServerRunning = await lmStudio.isServerRunning()
-        if let d = try? await lmStudio.downloadedModels() { lmDownloaded = d }
-        if let l = try? await lmStudio.currentLoadedModels() { lmLoaded = l }
-    }
-
-    /// Background refresh (launch, after a run, polling): HTTP only, never `lms`.
-    func refreshLMStudioPassively() async {
-        let status = await lmStudio.passiveStatus()
-        lmServerRunning = status.serverRunning
-        if let loaded = status.loaded { lmLoaded = loaded }
     }
 
     private func poll() async {
         refreshAccessibility()
-        await refreshLMStudioPassively()
+        await refreshLMStudio()
     }
 
     private func startPolling() {
@@ -385,16 +391,6 @@ final class AppModel {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
                 await self?.poll()
-            }
-        }
-    }
-
-    func toggleModel(_ model: LMModel) {
-        runLM { lm in
-            if let loaded = self.lmLoaded.first(where: { $0.modelKey == model.modelKey }) {
-                try await lm.unload(loaded.identifier)
-            } else {
-                try await lm.load(model.modelKey, auto: false)
             }
         }
     }

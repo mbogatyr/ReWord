@@ -26,7 +26,13 @@ struct MenuContent: View {
 
         let _ = model.shortcutsRevision // re-render when a hotkey changes
         ForEach(model.actions) { action in
-            Button(menuTitle(for: action)) { model.perform(action) }
+            if let shortcut = HotkeyCenter.keyboardShortcut(for: action.id) {
+                // Name on the left, hotkey right-aligned, as in any macOS menu.
+                Button(action.name) { model.perform(action) }
+                    .keyboardShortcut(shortcut)
+            } else {
+                Button(menuTitle(for: action)) { model.perform(action) }
+            }
         }
         Divider()
 
@@ -50,18 +56,6 @@ struct MenuContent: View {
         Menu("LM Studio") {
             Text(model.lmServerRunning ? "Сервер: работает" : "Сервер: остановлен")
             Button(model.lmServerRunning ? "Остановить сервер" : "Запустить сервер") { model.toggleServer() }
-            Divider()
-            // The downloaded list needs `lms`, which wakes LM Studio: fetched only on request.
-            if model.lmDownloaded.isEmpty {
-                Button("Обновить список моделей") { Task { await model.refreshLMStudio() } }
-            } else {
-                ForEach(model.lmDownloaded, id: \.modelKey) { m in
-                    let loaded = model.lmLoaded.contains { $0.modelKey == m.modelKey }
-                    Toggle(m.displayName, isOn: Binding(get: { loaded }, set: { _ in model.toggleModel(m) }))
-                }
-                Divider()
-                Button("Обновить") { Task { await model.refreshLMStudio() } }
-            }
         }
         Divider()
 

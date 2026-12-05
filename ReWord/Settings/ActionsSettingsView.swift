@@ -10,28 +10,49 @@ struct ActionsSettingsView: View {
     private var selectedAction: Action? { model.actions.first { $0.id == selection } }
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                List(model.actions, selection: $selection) { action in
-                    Text(action.name.isEmpty ? String(localized: "Без названия") : action.name).tag(action.id)
+        SettingsListPane {
+            List(selection: $selection) {
+                let _ = model.shortcutsRevision // re-render when a hotkey changes
+                ForEach(model.actions) { action in
+                    HStack {
+                        Text(action.name.isEmpty ? String(localized: "Без названия") : action.name)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if let shortcut = HotkeyCenter.shortcutText(for: action.id) {
+                            Text(verbatim: shortcut).foregroundStyle(.secondary)
+                        }
+                    }
+                    .tag(action.id)
+                    .listRowSeparator(.hidden)
                 }
-                Divider()
-                toolbar.padding(6)
             }
-            .frame(width: 190)
-            Divider()
-            Group {
-                if let id = selection, model.actions.contains(where: { $0.id == id }) {
-                    ActionEditor(model: model, action: Binding(
-                        get: { model.actions.first { $0.id == id } ?? Action(id: id, name: "", instruction: "", provider: .lmStudio, model: "") },
-                        set: { new in
-                            if let i = model.actions.firstIndex(where: { $0.id == id }) { model.actions[i] = new }
-                        }))
-                        .id(id)
-                } else {
-                    Text("Выберите действие").foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onDeleteCommand { if selection != nil { confirmDelete = true } }
+        } footer: {
+            AddRemoveBar(canRemove: selection != nil, remove: { confirmDelete = true }) {
+                Menu {
+                    Button("Пустое действие") { add(Action(name: String(localized: "Новое действие"), instruction: "", provider: .lmStudio, model: "")) }
+                    Menu("Из шаблона") {
+                        ForEach(ActionTemplates.all, id: \.name) { template in
+                            Button(template.name) { add(template) }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "plus")
                 }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .help("Добавить действие")
+            }
+        } detail: {
+            if let id = selection, model.actions.contains(where: { $0.id == id }) {
+                ActionEditor(model: model, action: Binding(
+                    get: { model.actions.first { $0.id == id } ?? Action(id: id, name: "", instruction: "", provider: .lmStudio, model: "") },
+                    set: { new in
+                        if let i = model.actions.firstIndex(where: { $0.id == id }) { model.actions[i] = new }
+                    }))
+                    .id(id)
+            } else {
+                Text("Выберите действие").foregroundStyle(.secondary)
             }
         }
         .onAppear { if selection == nil { selection = model.actions.first?.id } }
@@ -42,28 +63,6 @@ struct ActionsSettingsView: View {
             Button("Удалить", role: .destructive) { deleteSelected() }
             Button("Отмена", role: .cancel) {}
         }
-    }
-
-    private var toolbar: some View {
-        HStack {
-            Menu {
-                Button("Пустое действие") { add(Action(name: String(localized: "Новое действие"), instruction: "", provider: .lmStudio, model: "")) }
-                Menu("Из шаблона") {
-                    ForEach(ActionTemplates.all, id: \.name) { template in
-                        Button(template.name) { add(template) }
-                    }
-                }
-            } label: { Image(systemName: "plus").frame(minWidth: 16) }
-                .menuStyle(.button)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("Добавить действие")
-            Spacer()
-            Button("Удалить") { confirmDelete = true }.disabled(selection == nil)
-        }
-        // Same style and size for both, so they line up at the same height.
-        .buttonStyle(.bordered)
-        .controlSize(.regular)
     }
 
     private func add(_ template: Action) {
@@ -89,9 +88,19 @@ private struct ActionEditor: View {
     var body: some View {
         Form {
             TextField("Название", text: $action.name)
-            KeyboardShortcuts.Recorder("Клавиша:", name: HotkeyCenter.name(for: action.id))
+            KeyboardShortcuts.Recorder("Клавиша", name: HotkeyCenter.name(for: action.id))
             Picker("Провайдер", selection: $action.provider) {
-                ForEach(ProviderKind.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                // Every provider is listed; one that isn't set up (no API key, or no address for the
+                // custom provider) can't be picked until it is.
+                ForEach(ProviderKind.allCases, id: \.self) { kind in
+                    if model.isConfigured(kind) {
+                        Text(kind.displayName).tag(kind)
+                    } else if kind == .custom {
+                        Text("\(kind.displayName) — не задан адрес").tag(kind).disabled(true)
+                    } else {
+                        Text("\(kind.displayName) — нет API-ключа").tag(kind).disabled(true)
+                    }
+                }
             }
             LabeledContent("Модель") {
                 ModelChooser(kind: action.provider, selection: $action.model, emptyTitle: defaultPrompt,
@@ -106,11 +115,12 @@ private struct ActionEditor: View {
                     Text(String(format: "%.2f", t)).monospacedDigit().frame(width: 40)
                 }
             }
-            Text("Инструкция")
-            TextEditor(text: $action.instruction)
-                .font(.body)
-                .frame(minHeight: 120)
-                .border(Color.secondary.opacity(0.3))
+            Section("Инструкция") {
+                TextEditor(text: $action.instruction)
+                    .font(.body)
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 110)
+            }
         }
         .formStyle(.grouped)
         .onChange(of: action.provider) { _, _ in action.model = "" }

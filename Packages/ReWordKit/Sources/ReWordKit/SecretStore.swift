@@ -8,6 +8,14 @@ public protocol SecretStore: Sendable {
     func apiKey(for kind: ProviderKind) throws -> String?
     /// nil or empty (after trimming) deletes the key; otherwise overwrites.
     func setAPIKey(_ key: String?, for kind: ProviderKind) throws
+    /// Whether a key is stored, without reading it (so it never asks for Keychain access).
+    func hasAPIKey(for kind: ProviderKind) -> Bool
+}
+
+extension SecretStore {
+    public func hasAPIKey(for kind: ProviderKind) -> Bool {
+        ((try? apiKey(for: kind)) ?? nil) != nil
+    }
 }
 
 public struct KeychainError: Error, Equatable, Sendable {
@@ -35,6 +43,16 @@ public struct KeychainSecretStore: SecretStore {
         var out: CFTypeRef?
         let status = SecItemCopyMatching(q as CFDictionary, &out)
         return try Self.readResult(status: status, data: out as? Data)
+    }
+
+    /// Asks for the item's attributes only: unlike its data, they don't need the item's access
+    /// control, so this never shows a Keychain prompt. Anything but "not found" counts as present.
+    public func hasAPIKey(for kind: ProviderKind) -> Bool {
+        var q = query(kind)
+        q[kSecReturnAttributes as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        return SecItemCopyMatching(q as CFDictionary, &out) != errSecItemNotFound
     }
 
     /// Maps a `SecItemCopyMatching` result: not found → nil; success → the text; anything else throws.

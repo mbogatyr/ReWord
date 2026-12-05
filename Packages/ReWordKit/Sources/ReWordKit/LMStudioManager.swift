@@ -42,7 +42,17 @@ public enum LMStudioError: Error, Equatable {
 }
 
 public protocol LocalModelPreparing: Sendable {
-    func prepare(model: String, onLoadingStarted: @escaping @Sendable () async -> Void) async throws
+    /// `onServerStarting`: the server is down and is being started (this can take seconds).
+    /// `onLoadingStarted`: the model is about to be loaded.
+    func prepare(model: String,
+                 onServerStarting: @escaping @Sendable () async -> Void,
+                 onLoadingStarted: @escaping @Sendable () async -> Void) async throws
+}
+
+extension LocalModelPreparing {
+    public func prepare(model: String, onLoadingStarted: @escaping @Sendable () async -> Void) async throws {
+        try await prepare(model: model, onServerStarting: {}, onLoadingStarted: onLoadingStarted)
+    }
 }
 
 public actor LMStudioManager: LocalModelPreparing {
@@ -194,7 +204,8 @@ public actor LMStudioManager: LocalModelPreparing {
 
     public func load(_ modelKey: String, auto: Bool) async throws {
         var args = ["load", modelKey, "--identifier", modelKey, "-y"]
-        if auto { args += ["--ttl", String(idleMinutes * 60)] }
+        // idleMinutes 0 = never unload: no TTL, the model stays until ReWord or the user unloads it.
+        if auto, idleMinutes > 0 { args += ["--ttl", String(idleMinutes * 60)] }
         let result = try await runner.run(executable, args, timeout: nil)
         guard result.status == 0 else {
             throw LMStudioError.loadFailed(model: modelKey, details: result.stderr)
@@ -210,8 +221,13 @@ public actor LMStudioManager: LocalModelPreparing {
 
     // MARK: Prepare
 
-    public func prepare(model: String, onLoadingStarted: @escaping @Sendable () async -> Void) async throws {
-        if !(await isServerRunning()) { try await startServer() }
+    public func prepare(model: String,
+                        onServerStarting: @escaping @Sendable () async -> Void,
+                        onLoadingStarted: @escaping @Sendable () async -> Void) async throws {
+        if !(await isServerRunning()) {
+            await onServerStarting()
+            try await startServer()
+        }
 
         let loaded = try await loadedModels()
         if loaded.contains(where: { $0.identifier == model || $0.modelKey == model }) { return }

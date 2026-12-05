@@ -69,6 +69,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     /// Longest selection (in characters) that is sent to a model; a longer one is refused.
     public var maxTextLength: Int
     public var lmsPath: String
+    /// Minutes of inactivity before LM Studio unloads ReWord's model; 0 = never.
     public var lmIdleMinutes: Int
     public var soundsEnabled: Bool
     /// How many history entries to keep; one of `HistoryLog.limitOptions` (0 = don't keep).

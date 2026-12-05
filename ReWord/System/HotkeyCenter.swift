@@ -1,5 +1,6 @@
 import Foundation
 import KeyboardShortcuts
+import SwiftUI
 import ReWordKit
 
 /// Global hotkeys: one per action, the quick menu, and Escape-to-cancel.
@@ -15,6 +16,35 @@ final class HotkeyCenter {
     static func shortcutText(for id: UUID) -> String? {
         KeyboardShortcuts.getShortcut(for: name(for: id))?.description
     }
+    /// The action's hotkey as a menu key equivalent, so the menu shows it right-aligned like any
+    /// macOS menu. While a menu is open KeyboardShortcuts consumes the key itself, so the action
+    /// never runs twice. nil when none is set or the key has no SwiftUI equivalent (then the
+    /// shortcut goes into the title instead, see `MenuContent`).
+    static func keyboardShortcut(for id: UUID) -> SwiftUI.KeyboardShortcut? {
+        guard let shortcut = KeyboardShortcuts.getShortcut(for: name(for: id)) else { return nil }
+        let keyText = String(shortcut.description.drop { "⌃⌥⇧⌘".contains($0) })
+        let key: KeyEquivalent
+        switch keyText {
+        case "Space": key = .space
+        case "↩": key = .return
+        case "⇥": key = .tab
+        case "⌫": key = .delete
+        case "↑": key = .upArrow
+        case "↓": key = .downArrow
+        case "←": key = .leftArrow
+        case "→": key = .rightArrow
+        default:
+            guard keyText.count == 1, let character = keyText.lowercased().first else { return nil }
+            key = KeyEquivalent(character)
+        }
+        var modifiers: SwiftUI.EventModifiers = []
+        if shortcut.modifiers.contains(.control) { modifiers.insert(.control) }
+        if shortcut.modifiers.contains(.option) { modifiers.insert(.option) }
+        if shortcut.modifiers.contains(.shift) { modifiers.insert(.shift) }
+        if shortcut.modifiers.contains(.command) { modifiers.insert(.command) }
+        return SwiftUI.KeyboardShortcut(key, modifiers: modifiers)
+    }
+
     static let quickMenu = KeyboardShortcuts.Name("quickMenu", default: .init(.r, modifiers: [.control, .option]))
     static let cancel = KeyboardShortcuts.Name("cancel")
 

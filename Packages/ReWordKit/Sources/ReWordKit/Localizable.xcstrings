@@ -33,6 +33,22 @@
         }
       }
     },
+    "Запускается сервер LM Studio — это может занять несколько секунд": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускается сервер LM Studio — это может занять несколько секунд"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting the LM Studio server — this can take a few seconds"
+          }
+        }
+      }
+    },
     "Окно сменилось — результат сохранён в истории": {
       "localizations": {
         "ru": {

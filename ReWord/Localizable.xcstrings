@@ -1,6 +1,38 @@
 {
   "sourceLanguage" : "ru",
   "strings" : {
+    "%@ — не задан адрес" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — no address set"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — не задан адрес"
+          }
+        }
+      }
+    },
+    "%@ — нет API-ключа" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — no API key"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — нет API-ключа"
+          }
+        }
+      }
+    },
     "API-ключ" : {
       "localizations" : {
         "en" : {
@@ -49,6 +81,38 @@
         }
       }
     },
+    "ReWord может работать с моделями прямо на вашем Mac: без платных API-ключей, и текст никуда не отправляется. Для этого установите LM Studio и скачайте в ней модель, например Gemma 4 E4B. Затем выберите её ниже как модель по умолчанию. Автоматический запуск сервера LM Studio и загрузку нужной модели ReWord берёт на себя." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ReWord can run models right on your Mac: no paid API keys, and your text never leaves it. Install LM Studio, download a model in it (for example, Gemma 4 E4B), then pick it below as the default model. ReWord starts the LM Studio server and loads the model for you automatically."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ReWord может работать с моделями прямо на вашем Mac: без платных API-ключей, и текст никуда не отправляется. Для этого установите LM Studio и скачайте в ней модель, например Gemma 4 E4B. Затем выберите её ниже как модель по умолчанию. Автоматический запуск сервера LM Studio и загрузку нужной модели ReWord берёт на себя."
+          }
+        }
+      }
+    },
+    "lms — консольная утилита LM Studio. Через неё ReWord запускает сервер, загружает и выгружает модели. LM Studio ставит её в ~/.lmstudio/bin/lms при первом запуске; если файл лежит в другом месте, укажите здесь полный путь к нему." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lms is LM Studio’s command-line tool. ReWord uses it to start the server and to load and unload models. LM Studio installs it at ~/.lmstudio/bin/lms on first launch; if the file is elsewhere, enter its full path here."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lms — консольная утилита LM Studio. Через неё ReWord запускает сервер, загружает и выгружает модели. LM Studio ставит её в ~/.lmstudio/bin/lms при первом запуске; если файл лежит в другом месте, укажите здесь полный путь к нему."
+          }
+        }
+      }
+    },
     "Адрес" : {
       "localizations" : {
         "en" : {
@@ -61,6 +125,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Адрес"
+          }
+        }
+      }
+    },
+    "Адрес сервера LM Studio, которому ReWord отправляет тексты. По умолчанию это http://localhost:1234/v1 — сервер на этом Mac. Порт виден в LM Studio на вкладке Developer. Меняйте адрес, если сервер работает на другом порту или на другом компьютере; в конце должно быть /v1." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The LM Studio server ReWord sends texts to. The default, http://localhost:1234/v1, is the server on this Mac. You can see the port on LM Studio’s Developer tab. Change it if the server runs on another port or another computer; keep /v1 at the end."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес сервера LM Studio, которому ReWord отправляет тексты. По умолчанию это http://localhost:1234/v1 — сервер на этом Mac. Порт виден в LM Studio на вкладке Developer. Меняйте адрес, если сервер работает на другом порту или на другом компьютере; в конце должно быть /v1."
           }
         }
       }
@@ -145,18 +225,18 @@
         }
       }
     },
-    "Выгружать модель через %lld мин простоя" : {
+    "Выгружать модель при простое" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unload the model after %lld min of inactivity"
+            "value" : "Unload the model when idle"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выгружать модель через %lld мин простоя"
+            "value" : "Выгружать модель при простое"
           }
         }
       }
@@ -369,18 +449,34 @@
         }
       }
     },
-    "Клавиша:" : {
+    "Клавиша" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shortcut:"
+            "value" : "Shortcut"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Клавиша:"
+            "value" : "Клавиша"
+          }
+        }
+      }
+    },
+    "Локальные модели — бесплатно и без интернета" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local models — free and offline"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Локальные модели — бесплатно и без интернета"
           }
         }
       }
@@ -577,6 +673,22 @@
         }
       }
     },
+    "Никогда" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Никогда"
+          }
+        }
+      }
+    },
     "Новое действие" : {
       "localizations" : {
         "en" : {
@@ -589,38 +701,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Новое действие"
-          }
-        }
-      }
-    },
-    "Обновить" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Refresh"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Обновить"
-          }
-        }
-      }
-    },
-    "Обновить список моделей" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Refresh model list"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Обновить список моделей"
           }
         }
       }
@@ -817,6 +897,22 @@
         }
       }
     },
+    "Подробнее" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More info"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подробнее"
+          }
+        }
+      }
+    },
     "Последние %lld" : {
       "localizations" : {
         "en" : {
@@ -861,22 +957,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Проверить"
-          }
-        }
-      }
-    },
-    "Проверяю…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Checking…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Проверяю…"
           }
         }
       }
@@ -989,6 +1069,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сервер: работает"
+          }
+        }
+      }
+    },
+    "Скачать LM Studio → lmstudio.ai" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download LM Studio → lmstudio.ai"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скачать LM Studio → lmstudio.ai"
           }
         }
       }
@@ -1197,6 +1293,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Язык интерфейса"
+          }
+        }
+      }
+    },
+    "через %lld мин" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "after %lld min"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "через %lld мин"
+          }
+        }
+      }
+    },
+    "через %lld ч" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "after %lld h"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "через %lld ч"
           }
         }
       }

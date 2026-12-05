@@ -179,12 +179,18 @@ public final class ActionRunner {
 
             if action.provider == .lmStudio {
                 let id = action.id
-                try await localModels.prepare(model: model) { [weak self] in
+                try await localModels.prepare(model: model, onServerStarting: { [weak self] in
+                    // Starting the server takes a while: say what's going on (shown if notifications are allowed).
+                    await MainActor.run {
+                        guard let self, self.runToken == token else { return }
+                        self.notifier.notify(UserMessages.startingLMStudio)
+                    }
+                }, onLoadingStarted: { [weak self] in
                     await MainActor.run {
                         guard let self, self.runToken == token else { return }
                         self.setState(.loadingModel(actionID: id, model: model))
                     }
-                }
+                })
                 if isStale() { return }
                 update(.working(actionID: action.id))
             }

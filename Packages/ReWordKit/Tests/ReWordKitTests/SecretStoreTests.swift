@@ -7,13 +7,16 @@ import Security
     let store = KeychainSecretStore(service: "com.reword.tests.\(UUID())")
     defer { try? store.setAPIKey(nil, for: .openAI); try? store.setAPIKey(nil, for: .gemini) }
     #expect(try store.apiKey(for: .openAI) == nil) // missing item is nil, not an error
+    #expect(!store.hasAPIKey(for: .openAI))
     try store.setAPIKey("  sk-1\n", for: .openAI)
     #expect(try store.apiKey(for: .openAI) == "sk-1")
+    #expect(store.hasAPIKey(for: .openAI))
     try store.setAPIKey("sk-2", for: .openAI)
     #expect(try store.apiKey(for: .openAI) == "sk-2")
     try store.setAPIKey("g", for: .gemini)
     try store.setAPIKey("", for: .openAI)
     #expect(try store.apiKey(for: .openAI) == nil)
+    #expect(!store.hasAPIKey(for: .openAI))
     #expect(try store.apiKey(for: .gemini) == "g")
     try store.setAPIKey(nil, for: .openAI) // deleting a missing item is not an error
 }
