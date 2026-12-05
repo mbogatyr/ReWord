@@ -97,14 +97,19 @@ private struct ActionEditor: View {
             }
             LabeledContent("Модель") {
                 HStack {
-                    TextField("Модель", text: $action.model).labelsHidden()
+                    TextField("Модель", text: $action.model, prompt: Text(defaultPrompt)).labelsHidden()
                     Menu {
+                        Button("По умолчанию") { action.model = "" }
+                        if !models.isEmpty { Divider() }
                         ForEach(models, id: \.self) { m in Button(m) { action.model = m } }
                     } label: { Image(systemName: "list.bullet") }
                         .menuIndicator(.hidden).fixedSize()
-                        .disabled(models.isEmpty)
+
                     Button(loading ? "Загружаю…" : "Загрузить список") { load() }.disabled(loading)
                 }
+            }
+            if !models.isEmpty, !action.model.isEmpty, !models.contains(action.model) {
+                Text("У провайдера нет такой модели").font(.caption).foregroundStyle(.orange)
             }
             if let listError { Text(listError).font(.caption).foregroundStyle(.red) }
             Toggle("Своя температура", isOn: Binding(
@@ -123,7 +128,18 @@ private struct ActionEditor: View {
                 .border(Color.secondary.opacity(0.3))
         }
         .formStyle(.grouped)
-        .onChange(of: action.provider) { _, _ in models = []; listError = nil }
+        .onChange(of: action.provider) { _, _ in
+            models = []
+            listError = nil
+            action.model = ""
+        }
+    }
+
+    private var defaultPrompt: String {
+        if let name = model.settings.defaultModels[action.provider], !name.isEmpty {
+            return String(localized: "По умолчанию — \(name)")
+        }
+        return String(localized: "По умолчанию — выберется при первом запуске")
     }
 
     private func load() {

@@ -115,16 +115,32 @@
     },
     "Все сохранённые замены будут удалены без возможности восстановления." : {
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All saved replacements will be permanently deleted."
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Все сохранённые замены будут удалены без возможности восстановления."
           }
+        }
+      }
+    },
+    "Выберется при первом запуске" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберется при первом запуске"
+          }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "All saved replacements will be permanently deleted."
+            "value" : "Chosen on first run"
           }
         }
       }
@@ -221,6 +237,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Дублировать"
+          }
+        }
+      }
+    },
+    "Загружаю модель %@…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Загружаю модель %@…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading model %@…"
           }
         }
       }
@@ -401,6 +433,22 @@
         }
       }
     },
+    "Модель по умолчанию" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Модель по умолчанию"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default model"
+          }
+        }
+      }
+    },
     "Название" : {
       "localizations" : {
         "en" : {
@@ -429,6 +477,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Настройки…"
+          }
+        }
+      }
+    },
+    "Не выбрана" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не выбрана"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not selected"
           }
         }
       }
@@ -483,16 +547,16 @@
     },
     "Не хранить" : {
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не хранить"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Don't keep"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не хранить"
           }
         }
       }
@@ -659,16 +723,16 @@
     },
     "Очистить" : {
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Очистить"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить"
           }
         }
       }
@@ -691,32 +755,32 @@
     },
     "Очистить историю?" : {
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Очистить историю?"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear history?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить историю?"
           }
         }
       }
     },
     "Очистить…" : {
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Очистить…"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clear…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить…"
           }
         }
       }
@@ -733,6 +797,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Перезапустить сейчас"
+          }
+        }
+      }
+    },
+    "По умолчанию" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По умолчанию"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default"
+          }
+        }
+      }
+    },
+    "По умолчанию — %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По умолчанию — %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default — %@"
+          }
+        }
+      }
+    },
+    "По умолчанию — выберется при первом запуске" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По умолчанию — выберется при первом запуске"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Default — chosen on first run"
           }
         }
       }
@@ -755,16 +867,16 @@
     },
     "Последние %lld" : {
       "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Последние %lld"
-          }
-        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Last %lld"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последние %lld"
           }
         }
       }
@@ -977,6 +1089,38 @@
         }
       }
     },
+    "Скопировать текст ошибки" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировать текст ошибки"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy error text"
+          }
+        }
+      }
+    },
+    "Скрыть" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        }
+      }
+    },
     "Требуется подтверждение в Системных настройках → Объекты входа" : {
       "localizations" : {
         "en" : {
@@ -989,6 +1133,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Требуется подтверждение в Системных настройках → Объекты входа"
+          }
+        }
+      }
+    },
+    "У провайдера нет такой модели" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У провайдера нет такой модели"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The provider has no such model"
+          }
+        }
+      }
+    },
+    "Уведомления: выключены" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомления: выключены"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications: off"
           }
         }
       }
@@ -1085,6 +1261,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Язык интерфейса"
+          }
+        }
+      }
+    },
+    "⚠ %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚠ %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⚠ %@"
           }
         }
       }

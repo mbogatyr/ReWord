@@ -15,6 +15,15 @@ final class AppModel {
     var accessibilityGranted = AccessibilityPermission.isGranted
     /// Bumped whenever a stored hotkey changes, so the menu re-reads shortcut labels.
     var shortcutsRevision = 0
+    /// The most recent failed run (or blocked start); cleared by the next success or by the user.
+    private(set) var lastError: LastError?
+    /// Incremented on every failure so the menu-bar icon can flash.
+    private(set) var errorFlashToken = 0
+
+    struct LastError: Equatable {
+        var message: String
+        var date: Date
+    }
 
     @ObservationIgnored let runner: ActionRunner
     @ObservationIgnored let lmStudio: LMStudioManager
@@ -111,10 +120,22 @@ final class AppModel {
             if state == .idle { Task { await self?.refreshLMStudioPassively() } }
         }
         runner.onEvent = { [weak self] event in
-            guard let self, self.settings.soundsEnabled else { return }
-            self.sounds.play(for: event)
+            guard let self else { return }
+            switch event {
+            case .failed(let message): self.reportFailure(message)
+            case .succeeded:
+                self.lastError = nil
+                if self.settings.soundsEnabled { self.sounds.play(for: event) }
+            case .started:
+                if self.settings.soundsEnabled { self.sounds.play(for: event) }
+            }
         }
 
+        let migrated = ActionMigration.resetForeignModels(actions)
+        if migrated.changed {
+            actions = migrated.actions
+            needsSeedSave = true
+        }
         if needsSeedSave { saveActions() }
         if needsHistorySave { persist { try historyStore.save(history) } }
         if !damaged.isEmpty { notifier.notify(UserMessages.corruptFile(damaged.joined(separator: ", "))) }
@@ -188,10 +209,21 @@ final class AppModel {
         refreshAccessibility()
         guard accessibilityGranted else {
             notifier.notify(UserMessages.accessibilityMissing)
+            reportFailure(UserMessages.accessibilityMissing)
             return
         }
         runner.trigger(action)
     }
+
+    /// Records a failure for the menu item, plays the error tone and bumps the icon flash token.
+    /// (The notification is posted by the caller: the runner already does it for run failures.)
+    private func reportFailure(_ message: String) {
+        lastError = LastError(message: message, date: Date())
+        errorFlashToken += 1
+        if settings.soundsEnabled { sounds.play(.failure) }
+    }
+
+    func dismissLastError() { lastError = nil }
 
     /// Quick-menu hotkey: same Accessibility guard as actions; no menu while a run is in progress.
     func showQuickMenu() {
@@ -199,6 +231,7 @@ final class AppModel {
         refreshAccessibility()
         guard accessibilityGranted else {
             notifier.notify(UserMessages.accessibilityMissing)
+            reportFailure(UserMessages.accessibilityMissing)
             return
         }
         quickMenu.show(actions: actions) { [weak self] action in
@@ -265,6 +298,16 @@ final class AppModel {
             return downloaded.map(\.modelKey)
         }
         return try await makeProvider(kind).listModels().map(\.id)
+    }
+
+    /// After a successful «Проверить»: fills an empty default model via `DefaultModelPicker`.
+    func suggestDefaultModel(for kind: ProviderKind) async {
+        guard settings.defaultModels[kind]?.isEmpty ?? true else { return }
+        guard let models = try? await makeProvider(kind).listModels(),
+              let pick = DefaultModelPicker.pick(for: kind, models: models),
+              settings.defaultModels[kind]?.isEmpty ?? true else { return }
+        settings.defaultModels[kind] = pick
+        saveSettings()
     }
 
     /// «Проверить»: number of models the endpoint lists over HTTP. Never runs `lms`.

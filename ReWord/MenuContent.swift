@@ -6,6 +6,19 @@ struct MenuContent: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
+        if case .loadingModel(_, let name) = model.runner.state {
+            Text("Загружаю модель \(name)…")
+            Divider()
+        }
+        if let error = model.lastError {
+            Menu("⚠ \(truncated(error.message))") {
+                Text(error.message)
+                Divider()
+                Button("Скопировать текст ошибки") { copy(error.message) }
+                Button("Скрыть") { model.dismissLastError() }
+            }
+            Divider()
+        }
         if !model.accessibilityGranted {
             Button("⚠︎ Выдать доступ…") { AccessibilityPermission.openSettings() }
             Divider()
@@ -62,6 +75,11 @@ struct MenuContent: View {
     private func menuTitle(for action: Action) -> String {
         guard let shortcut = HotkeyCenter.shortcutText(for: action.id) else { return action.name }
         return "\(action.name)   \(shortcut)"
+    }
+
+    private func truncated(_ message: String) -> String {
+        let oneLine = message.split(whereSeparator: \.isNewline).joined(separator: " ")
+        return oneLine.count > 50 ? String(oneLine.prefix(50)) + "…" : oneLine
     }
 
     private func title(for e: HistoryEntry) -> String {

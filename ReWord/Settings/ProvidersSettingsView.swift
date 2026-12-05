@@ -14,6 +14,15 @@ struct ProvidersSettingsView: View {
     }
 }
 
+extension AppModel {
+    /// Two-way binding to `settings.defaultModels[kind]`, where empty means "not chosen".
+    func defaultModelBinding(for kind: ProviderKind) -> Binding<String> {
+        Binding(
+            get: { self.settings.defaultModels[kind] ?? "" },
+            set: { self.settings.defaultModels[kind] = $0.isEmpty ? nil : $0 })
+    }
+}
+
 private struct ProviderRow: View {
     let model: AppModel
     let kind: ProviderKind
@@ -24,6 +33,9 @@ private struct ProviderRow: View {
     @State private var status = ""
     @State private var checking = false
     @State private var keyError: String?
+    @State private var models: [String] = []
+    @State private var loadingModels = false
+    @State private var modelsError: String?
     @FocusState private var keyFocused: Bool
     @FocusState private var urlFocused: Bool
 
@@ -55,6 +67,24 @@ private struct ProviderRow: View {
             commitKey(); commitURL()
             model.unregisterFlusher("provider-\(kind.rawValue)")
         }
+        LabeledContent("Модель по умолчанию") {
+            HStack {
+                TextField("Модель по умолчанию", text: model.defaultModelBinding(for: kind),
+                          prompt: Text(kind == .lmStudio || kind == .custom ? "Не выбрана" : "Выберется при первом запуске"))
+                    .labelsHidden()
+                    .onSubmit { model.scheduleSettingsSave() }
+                Menu {
+                    ForEach(models, id: \.self) { m in
+                        Button(m) { model.defaultModelBinding(for: kind).wrappedValue = m; model.scheduleSettingsSave() }
+                    }
+                } label: { Image(systemName: "list.bullet") }
+                    .menuIndicator(.hidden).fixedSize()
+                    .disabled(models.isEmpty)
+                Button(loadingModels ? "Загружаю…" : "Загрузить список") { loadModels() }.disabled(loadingModels)
+            }
+        }
+        .onChange(of: model.settings.defaultModels) { _, _ in model.scheduleSettingsSave() }
+        if let modelsError { Text(modelsError).font(.caption).foregroundStyle(.red) }
     }
 
     private func commitKey() {
@@ -93,6 +123,16 @@ private struct ProviderRow: View {
         }
     }
 
+    private func loadModels() {
+        loadingModels = true
+        modelsError = nil
+        Task {
+            do { models = try await model.listModels(for: kind) }
+            catch { modelsError = UserMessages.text(for: error, provider: kind) }
+            loadingModels = false
+        }
+    }
+
     private func check() {
         commitKey(); commitURL()
         guard !urlInvalid else { return }
@@ -102,6 +142,7 @@ private struct ProviderRow: View {
             do {
                 let n = try await model.checkProvider(kind)
                 status = String(localized: "✓ Доступно моделей: \(n)")
+                await model.suggestDefaultModel(for: kind)
             } catch {
                 status = UserMessages.text(for: error, provider: kind)
             }

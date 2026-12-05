@@ -1,6 +1,7 @@
 import KeyboardShortcuts
 import ReWordKit
 import SwiftUI
+import UserNotifications
 
 struct GeneralSettingsView: View {
     @Bindable var model: AppModel
@@ -8,6 +9,7 @@ struct GeneralSettingsView: View {
     @State private var loginError: String?
     @State private var language = LanguagePreference.current
     @State private var confirmClearHistory = false
+    @State private var notificationsAuthorized = true
 
     var body: some View {
         Form {
@@ -66,6 +68,17 @@ struct GeneralSettingsView: View {
                 Spacer()
                 Button("Открыть настройки") { AccessibilityPermission.openSettings() }
             }
+            if !notificationsAuthorized {
+                HStack {
+                    Text("Уведомления: выключены").foregroundStyle(.red)
+                    Spacer()
+                    Button("Открыть настройки") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
         .onChange(of: model.settings.longTextThreshold) { _, _ in model.scheduleSettingsSave() }
@@ -76,7 +89,14 @@ struct GeneralSettingsView: View {
         }
         .onChange(of: language) { _, new in LanguagePreference.set(new) }
         .onDisappear { model.flushPendingEdits() }
-        .onAppear { refreshLogin(requested: nil); model.refreshAccessibility() }
+        .onAppear { refreshLogin(requested: nil); model.refreshAccessibility(); refreshNotifications() }
+    }
+
+    private func refreshNotifications() {
+        Task {
+            let settings = await UNUserNotificationCenter.current().notificationSettings()
+            notificationsAuthorized = settings.authorizationStatus == .authorized
+        }
     }
 
     private func refreshLogin(requested: Bool?) {
