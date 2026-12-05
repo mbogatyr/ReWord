@@ -17,20 +17,12 @@ struct ReWordApp: App {
         MenuBarExtra {
             MenuContent(model: model)
         } label: {
-            Image(systemName: icon)
+            StatusIcon(model: model)
         }
         .menuBarExtraStyle(.menu)
 
         Settings {
             SettingsView(model: model)
-        }
-    }
-
-    private var icon: String {
-        switch model.runner.state {
-        case .idle: "wand.and.sparkles"
-        case .working: "ellipsis.circle"
-        case .loadingModel: "arrow.down.circle"
         }
     }
 }
