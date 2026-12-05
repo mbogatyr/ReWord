@@ -58,3 +58,27 @@ import Foundation
     #expect(list[1].name == L10n.string("Без названия"))
     #expect(list[0].id != list[1].id)
 }
+
+@Test func settingsDefaultModelsRoundTripAndDefaultEmpty() throws {
+    #expect(AppSettings().defaultModels.isEmpty)
+    let old = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+    #expect(old.defaultModels == [:])
+    let s = AppSettings(defaultModels: [.gemini: "gemini-flash-latest", .openAI: "gpt-5-mini"])
+    let back = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(s))
+    #expect(back.defaultModels == s.defaultModels)
+}
+
+@Test func migrationResetsSlashModelsForCloudProvidersOnly() {
+    func a(_ p: ProviderKind, _ m: String) -> Action { Action(name: "x", instruction: "", provider: p, model: m) }
+    let input = [
+        a(.gemini, "google/gemma-4-e4b"), a(.openAI, "org/m"), a(.anthropic, "x/y"),
+        a(.gemini, "gemini-2.5-flash"), a(.openAI, ""),
+        a(.custom, "meta-llama/llama-3"), a(.lmStudio, "google/gemma-4-e4b"),
+    ]
+    let (out, changed) = ActionMigration.resetForeignModels(input)
+    #expect(changed)
+    #expect(out.map(\.model) == ["", "", "", "gemini-2.5-flash", "", "meta-llama/llama-3", "google/gemma-4-e4b"])
+    #expect(out.map(\.id) == input.map(\.id))
+    let (_, again) = ActionMigration.resetForeignModels(out)
+    #expect(!again)
+}

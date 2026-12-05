@@ -104,9 +104,9 @@ private func provider(_ http: MockHTTPClient, key: String? = "sk-1") -> OpenAICo
 }
 
 @Test func listsModelsSorted() async throws {
-    let http = MockHTTPClient(responses: [(200, json(#"{"data":[{"id":"b"},{"id":"a"}]}"#))])
+    let http = MockHTTPClient(responses: [(200, json(#"{"data":[{"id":"b","created":1700000000},{"id":"a"}]}"#))])
     let models = try await provider(http).listModels()
-    #expect(models == ["a", "b"])
+    #expect(models == [ModelInfo(id: "a", created: nil), ModelInfo(id: "b", created: Date(timeIntervalSince1970: 1_700_000_000))])
     #expect(http.requests[0].httpMethod == "GET")
     #expect(http.requests[0].url?.absoluteString == "https://api.openai.com/v1/models")
 }

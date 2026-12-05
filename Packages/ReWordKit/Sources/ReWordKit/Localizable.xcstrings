@@ -512,6 +512,22 @@
           }
         }
       }
+    },
+    "Для %@ не выбрана модель — выберите её в действии или в Настройках → Провайдеры": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для %@ не выбрана модель — выберите её в действии или в Настройках → Провайдеры"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No model selected for %@ — choose one in the action or in Settings → Providers"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

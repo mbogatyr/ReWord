@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 @MainActor
 public final class CapturedSelection {
@@ -54,7 +55,8 @@ public enum RunEvent: Equatable, Sendable {
     /// A result was produced: pasted, saved to history or copied.
     case succeeded
     /// The run ended with a user-visible problem (no selection, provider error, …).
-    case failed
+    /// `message` is the text shown to the user (the same as the notification).
+    case failed(message: String)
 }
 
 @MainActor @Observable
@@ -70,6 +72,8 @@ public final class ActionRunner {
     @ObservationIgnored private let makeProvider: (ProviderKind) throws -> any LLMProvider
     @ObservationIgnored private let settings: () -> AppSettings
     @ObservationIgnored private let record: (HistoryEntry) -> Void
+    @ObservationIgnored private let rememberDefaultModel: (ProviderKind, String) -> Void
+    @ObservationIgnored private let log = Logger(subsystem: "com.reword.app", category: "run")
 
     /// Invalidates in-flight runs: only the run holding the current token may change state.
     @ObservationIgnored private var runToken = 0
@@ -83,7 +87,8 @@ public final class ActionRunner {
                 localModels: LocalModelPreparing,
                 makeProvider: @escaping (ProviderKind) throws -> any LLMProvider,
                 settings: @escaping () -> AppSettings,
-                record: @escaping (HistoryEntry) -> Void) {
+                record: @escaping (HistoryEntry) -> Void,
+                rememberDefaultModel: @escaping (ProviderKind, String) -> Void) {
         self.bridge = bridge
         self.notifier = notifier
         self.confirmer = confirmer
@@ -91,6 +96,7 @@ public final class ActionRunner {
         self.makeProvider = makeProvider
         self.settings = settings
         self.record = record
+        self.rememberDefaultModel = rememberDefaultModel
     }
 
     // MARK: Public control
@@ -134,8 +140,9 @@ public final class ActionRunner {
 
         guard let selection = await bridge.captureSelection() else {
             if !isStale() {
+                log.error("run failed: no selection")
                 notifier.notify(UserMessages.noSelection)
-                onEvent?(.failed)
+                onEvent?(.failed(message: UserMessages.noSelection))
             }
             return
         }
@@ -148,10 +155,20 @@ public final class ActionRunner {
         }
         onEvent?(.started)
 
+        let started = ContinuousClock.now
+        func elapsedMs() -> Int {
+            let c = ContinuousClock.now - started
+            return Int(c.components.seconds * 1000 + c.components.attoseconds / 1_000_000_000_000_000)
+        }
+        let providerName = action.provider.rawValue
+
         do {
+            let model = try await effectiveModel(for: action, settings: config)
+            if isStale() { return }
+            log.info("run start: action=\(action.name, privacy: .public) provider=\(providerName, privacy: .public) model=\(model, privacy: .public)")
+
             if action.provider == .lmStudio {
                 let id = action.id
-                let model = action.model
                 try await localModels.prepare(model: model) { [weak self] in
                     await MainActor.run {
                         guard let self, self.runToken == token else { return }
@@ -163,12 +180,14 @@ public final class ActionRunner {
             }
 
             let provider = try makeProvider(action.provider)
+            log.info("request sent: provider=\(providerName, privacy: .public)")
             let raw = try await provider.complete(CompletionRequest(
                 system: PromptBuilder.system(for: action),
                 user: selection.text,
-                model: action.model,
+                model: model,
                 temperature: action.temperature))
             if isStale() { return }
+            log.info("response received: \(elapsedMs(), privacy: .public) ms")
 
             let result = ResponseCleaner.clean(raw, original: selection.text)
             if result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -201,9 +220,34 @@ public final class ActionRunner {
             if !isStale() { onEvent?(.succeeded) }
         } catch {
             // Cancellation is silent, including errors surfaced by a cancelled subprocess.
-            if error is CancellationError || isStale() { return }
-            notifier.notify(UserMessages.text(for: error, provider: action.provider))
-            onEvent?(.failed)
+            if error is CancellationError || isStale() {
+                log.info("run cancelled after \(elapsedMs(), privacy: .public) ms")
+                return
+            }
+            let message = UserMessages.text(for: error, provider: action.provider)
+            log.error("run failed after \(elapsedMs(), privacy: .public) ms: \(String(describing: type(of: error)), privacy: .public): \(message, privacy: .public)")
+            notifier.notify(message)
+            onEvent?(.failed(message: message))
+        }
+    }
+
+    /// The action's own model; else the provider's saved default; else (cloud providers) one picked
+    /// from the provider's model list and remembered. Throws `noModelSelected` when none can be found.
+    private func effectiveModel(for action: Action, settings config: AppSettings) async throws -> String {
+        if !action.model.isEmpty { return action.model }
+        if let saved = config.defaultModels[action.provider], !saved.isEmpty { return saved }
+        switch action.provider {
+        case .openAI, .anthropic, .gemini:
+            let provider = try makeProvider(action.provider)
+            log.info("no model set, listing models for \(action.provider.rawValue, privacy: .public)")
+            let models = try await provider.listModels()
+            guard let picked = DefaultModelPicker.pick(for: action.provider, models: models) else {
+                throw LLMError.noModelSelected
+            }
+            rememberDefaultModel(action.provider, picked)
+            return picked
+        case .lmStudio, .custom:
+            throw LLMError.noModelSelected
         }
     }
 

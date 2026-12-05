@@ -23,6 +23,7 @@ public enum UserMessages {
             case .http(let s, let m): return L10n.string("\(p) вернул ошибку \(s): \(m)")
             case .emptyResponse: return L10n.string("Модель вернула пустой ответ.")
             case .truncated: return L10n.string("Ответ модели обрезан — текст не изменён")
+            case .noModelSelected: return L10n.string("Для \(p) не выбрана модель — выберите её в действии или в Настройках → Провайдеры")
             case .decoding: return L10n.string("Не удалось разобрать ответ \(p).")
             }
         }

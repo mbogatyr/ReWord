@@ -14,9 +14,20 @@ public struct CompletionRequest: Sendable, Equatable {
     }
 }
 
+public struct ModelInfo: Equatable, Sendable {
+    public var id: String
+    /// Creation date reported by the provider; nil when it reports none (Gemini).
+    public var created: Date?
+
+    public init(id: String, created: Date? = nil) {
+        self.id = id
+        self.created = created
+    }
+}
+
 public protocol LLMProvider: Sendable {
     func complete(_ request: CompletionRequest) async throws -> String
-    func listModels() async throws -> [String]
+    func listModels() async throws -> [ModelInfo]
 }
 
 public enum LLMError: Error, Equatable {
@@ -31,6 +42,8 @@ public enum LLMError: Error, Equatable {
     /// The model hit its output-token limit; the text is incomplete.
     case truncated
     case decoding
+    /// No model in the action, none saved as the provider default, and none could be picked.
+    case noModelSelected
 }
 
 /// nil for 2xx; otherwise the mapped error.

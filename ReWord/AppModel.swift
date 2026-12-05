@@ -99,7 +99,11 @@ final class AppModel {
                 return try ProviderFactory(settings: current, secrets: secrets, http: http).make(kind)
             },
             settings: { box.model?.settings ?? AppSettings() },
-            record: { entry in box.model?.record(entry) })
+            record: { entry in box.model?.record(entry) },
+            rememberDefaultModel: { kind, model in
+                box.model?.settings.defaultModels[kind] = model
+                box.model?.saveSettings()
+            })
         box.model = self
 
         runner.onStateChange = { [weak self] state in
@@ -260,7 +264,7 @@ final class AppModel {
             lmDownloaded = downloaded
             return downloaded.map(\.modelKey)
         }
-        return try await makeProvider(kind).listModels()
+        return try await makeProvider(kind).listModels().map(\.id)
     }
 
     /// «Проверить»: number of models the endpoint lists over HTTP. Never runs `lms`.

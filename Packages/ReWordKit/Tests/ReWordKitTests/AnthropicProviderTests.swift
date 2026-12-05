@@ -68,8 +68,12 @@ private func provider(_ http: MockHTTPClient) -> AnthropicProvider {
 }
 
 @Test func anthropicListsModels() async throws {
-    let http = MockHTTPClient(responses: [(200, json(#"{"data":[{"id":"b"},{"id":"a"}]}"#))])
-    #expect(try await provider(http).listModels() == ["a", "b"])
+    let http = MockHTTPClient(responses: [(200, json(#"{"data":[{"id":"b","created_at":"2025-10-15T00:00:00Z"},{"id":"a","created_at":"2025-02-19T00:00:00.5Z"},{"id":"c"}]}"#))])
+    let models = try await provider(http).listModels()
+    #expect(models.map(\.id) == ["a", "b", "c"])
+    #expect(models[1].created == Date(timeIntervalSince1970: 1_760_486_400))
+    #expect(models[0].created != nil)
+    #expect(models[2].created == nil)
     let r = http.requests[0]
     #expect(r.httpMethod == "GET")
     #expect(r.url?.absoluteString == "https://api.anthropic.com/v1/models?limit=1000")

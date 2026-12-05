@@ -103,7 +103,12 @@ final class FakeProvider: LLMProvider, @unchecked Sendable {
     private let lock = NSLock()
     private var _calls = 0
     var calls: Int { lock.withLock { _calls } }
+    private var _requests: [CompletionRequest] = []
+    private var _listCalls = 0
+    var requests: [CompletionRequest] { lock.withLock { _requests } }
+    var listCalls: Int { lock.withLock { _listCalls } }
     var result: Result<String, Error> = .success("ok")
+    var models: [ModelInfo] = []
     var gate: AsyncGate?
     let log: EventLog
 
@@ -111,11 +116,14 @@ final class FakeProvider: LLMProvider, @unchecked Sendable {
 
     func complete(_ request: CompletionRequest) async throws -> String {
         log.add("complete")
-        lock.withLock { _calls += 1 }
+        lock.withLock { _calls += 1; _requests.append(request) }
         if let gate { await gate.pass() }
         return try result.get()
     }
-    func listModels() async throws -> [String] { [] }
+    func listModels() async throws -> [ModelInfo] {
+        lock.withLock { _listCalls += 1 }
+        return models
+    }
 }
 
 @MainActor
@@ -129,24 +137,29 @@ struct Harness {
     let history = HistoryBox()
     let states = StateBox()
     let events = EventBox()
+    let remembered = RememberedBox()
     let runner: ActionRunner
 
     @MainActor final class HistoryBox { var entries: [HistoryEntry] = [] }
     @MainActor final class StateBox { var seen: [RunnerState] = [] }
+    @MainActor final class RememberedBox { var entries: [(ProviderKind, String)] = [] }
     @MainActor final class EventBox { var seen: [RunEvent] = [] }
 
-    init(threshold: Int = 20_000, text: String = "Привет", bundleID: String? = "com.example.app", provider result: String = "ok") {
+    init(threshold: Int = 20_000, text: String = "Привет", bundleID: String? = "com.example.app", provider result: String = "ok", defaultModels: [ProviderKind: String] = [:], models: [ModelInfo] = []) {
         preparer = FakePreparer(log: log)
         provider = FakeProvider(log: log)
         bridge.selection = CapturedSelection(text: text, pid: 1, bundleID: bundleID)
         provider.result = .success(result)
+        provider.models = models
         let provider = self.provider
         let history = self.history
+        let remembered = self.remembered
         runner = ActionRunner(
             bridge: bridge, notifier: notifier, confirmer: confirmer, localModels: preparer,
             makeProvider: { _ in provider },
-            settings: { AppSettings(longTextThreshold: threshold) },
-            record: { history.entries.append($0) })
+            settings: { AppSettings(longTextThreshold: threshold, defaultModels: defaultModels) },
+            record: { history.entries.append($0) },
+            rememberDefaultModel: { remembered.entries.append(($0, $1)) })
         let states = self.states
         runner.onStateChange = { states.seen.append($0) }
         let events = self.events
@@ -185,14 +198,14 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         let h = Harness()
         h.bridge.selection = nil
         await h.runner.run(action())
-        #expect(h.events.seen == [.failed])
+        #expect(h.events.seen == [.failed(message: UserMessages.noSelection)])
     }
 
     @Test func providerErrorEmitsStartedThenFailed() async {
         let h = Harness()
         h.provider.result = .failure(LLMError.unauthorized)
         await h.runner.run(action())
-        #expect(h.events.seen == [.started, .failed])
+        #expect(h.events.seen == [.started, .failed(message: UserMessages.text(for: LLMError.unauthorized, provider: .anthropic))])
     }
 
     @Test func declinedLongTextEmitsNothing() async {
@@ -481,5 +494,62 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         #expect(UserMessages.text(for: LMStudioError.cliNotFound("/p"), provider: .lmStudio) == L10n.string("Не найдена утилита lms: \("/p")"))
         #expect(UserMessages.text(for: LLMError.http(status: 500, message: "x"), provider: .openAI) == L10n.string("\("OpenAI") вернул ошибку \(500): \("x")"))
         #expect(UserMessages.text(for: LLMError.truncated, provider: .gemini) == L10n.string("Ответ модели обрезан — текст не изменён"))
+    }
+}
+
+@Suite @MainActor struct EffectiveModelTests {
+    @Test func explicitModelIsUsed() async {
+        let h = Harness(defaultModels: [.anthropic: "saved"])
+        await h.runner.run(action(.anthropic, model: "explicit"))
+        #expect(h.provider.requests.map(\.model) == ["explicit"])
+        #expect(h.provider.listCalls == 0)
+    }
+
+    @Test func savedDefaultIsUsedForEmptyModel() async {
+        let h = Harness(defaultModels: [.anthropic: "saved"])
+        await h.runner.run(action(.anthropic, model: ""))
+        #expect(h.provider.requests.map(\.model) == ["saved"])
+        #expect(h.provider.listCalls == 0)
+        #expect(h.remembered.entries.isEmpty)
+    }
+
+    @Test func autoPickListsOnceAndRemembers() async {
+        let h = Harness(models: [ModelInfo(id: "gemini-2.5-flash"), ModelInfo(id: "gemini-2.5-pro")])
+        await h.runner.run(action(.gemini, model: ""))
+        #expect(h.provider.listCalls == 1)
+        #expect(h.remembered.entries.count == 1)
+        #expect(h.remembered.entries.first?.0 == .gemini)
+        #expect(h.remembered.entries.first?.1 == "gemini-2.5-flash")
+        #expect(h.provider.requests.map(\.model) == ["gemini-2.5-flash"])
+        #expect(h.events.seen == [.started, .succeeded])
+    }
+
+    @Test func noModelAvailableFailsWithMessage() async {
+        let h = Harness(models: [])
+        await h.runner.run(action(.openAI, model: ""))
+        let message = UserMessages.text(for: LLMError.noModelSelected, provider: .openAI)
+        #expect(message.contains("OpenAI"))
+        #expect(h.notifier.messages == [message])
+        #expect(h.events.seen == [.started, .failed(message: message)])
+        #expect(h.provider.calls == 0)
+        #expect(h.remembered.entries.isEmpty)
+    }
+
+    @Test func lmStudioWithoutModelFailsBeforePrepare() async {
+        let h = Harness()
+        await h.runner.run(action(.lmStudio, model: ""))
+        let message = UserMessages.text(for: LLMError.noModelSelected, provider: .lmStudio)
+        #expect(h.notifier.messages == [message])
+        #expect(h.preparer.models.isEmpty)
+        #expect(h.provider.calls == 0)
+        #expect(h.provider.listCalls == 0)
+        #expect(h.events.seen == [.started, .failed(message: message)])
+    }
+
+    @Test func lmStudioPreparesSavedDefault() async {
+        let h = Harness(defaultModels: [.lmStudio: "local/model"])
+        await h.runner.run(action(.lmStudio, model: ""))
+        #expect(h.preparer.models == ["local/model"])
+        #expect(h.provider.requests.map(\.model) == ["local/model"])
     }
 }

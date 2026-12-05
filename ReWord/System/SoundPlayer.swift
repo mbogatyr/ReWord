@@ -19,7 +19,7 @@ final class SoundPlayer {
         switch event {
         case .started: play(.start)
         case .succeeded: play(.success)
-        case .failed: play(.failure)
+        case .failed(message: _): play(.failure)
         }
     }
 }

@@ -69,14 +69,17 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var soundsEnabled: Bool
     /// How many history entries to keep; one of `HistoryLog.limitOptions` (0 = don't keep).
     public var historyLimit: Int
+    /// Model used when an action leaves its model empty, per provider.
+    public var defaultModels: [ProviderKind: String]
 
-    public init(baseURLs: [ProviderKind: URL] = [:], longTextThreshold: Int = 20_000, lmsPath: String = "~/.lmstudio/bin/lms", lmIdleMinutes: Int = 15, soundsEnabled: Bool = true, historyLimit: Int = HistoryLog.defaultLimit) {
+    public init(baseURLs: [ProviderKind: URL] = [:], longTextThreshold: Int = 20_000, lmsPath: String = "~/.lmstudio/bin/lms", lmIdleMinutes: Int = 15, soundsEnabled: Bool = true, historyLimit: Int = HistoryLog.defaultLimit, defaultModels: [ProviderKind: String] = [:]) {
         self.baseURLs = baseURLs
         self.longTextThreshold = longTextThreshold
         self.lmsPath = lmsPath
         self.lmIdleMinutes = lmIdleMinutes
         self.soundsEnabled = soundsEnabled
         self.historyLimit = HistoryLog.sanitized(historyLimit)
+        self.defaultModels = defaultModels
     }
 
     /// Lenient: any missing field falls back to its default, so adding a field never invalidates an old settings.json.
@@ -89,6 +92,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         lmIdleMinutes = try c.decodeIfPresent(Int.self, forKey: .lmIdleMinutes) ?? d.lmIdleMinutes
         soundsEnabled = try c.decodeIfPresent(Bool.self, forKey: .soundsEnabled) ?? d.soundsEnabled
         historyLimit = HistoryLog.sanitized(try c.decodeIfPresent(Int.self, forKey: .historyLimit) ?? d.historyLimit)
+        defaultModels = (try? c.decodeIfPresent([ProviderKind: String].self, forKey: .defaultModels)) ?? d.defaultModels
     }
 
     public func baseURL(for kind: ProviderKind) -> URL? {
@@ -115,5 +119,27 @@ public struct HistoryEntry: Codable, Identifiable, Equatable, Sendable {
         self.original = original
         self.result = result
         self.outcome = outcome
+    }
+}
+
+public enum ActionMigration {
+    /// A model id containing "/" is an LM Studio name (`google/gemma-…`); it means nothing to OpenAI,
+    /// Claude or Gemini, so it is reset to "" (provider default). Custom and LM Studio are left alone:
+    /// OpenRouter-style ids legitimately contain "/".
+    public static func resetForeignModels(_ actions: [Action]) -> (actions: [Action], changed: Bool) {
+        var changed = false
+        let result = actions.map { action -> Action in
+            switch action.provider {
+            case .openAI, .anthropic, .gemini:
+                guard action.model.contains("/") else { return action }
+                var copy = action
+                copy.model = ""
+                changed = true
+                return copy
+            case .lmStudio, .custom:
+                return action
+            }
+        }
+        return (result, changed)
     }
 }

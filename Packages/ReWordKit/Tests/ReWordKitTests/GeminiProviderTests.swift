@@ -64,7 +64,7 @@ private func provider(_ http: MockHTTPClient) -> GeminiProvider {
 @Test func geminiListsGenerateContentModelsOnly() async throws {
     let body = #"{"models":[{"name":"models/gemini-b","supportedGenerationMethods":["generateContent","countTokens"]},{"name":"models/embed","supportedGenerationMethods":["embedContent"]},{"name":"models/gemini-a","supportedGenerationMethods":["generateContent"]}]}"#
     let http = MockHTTPClient(responses: [(200, json(body))])
-    #expect(try await provider(http).listModels() == ["gemini-a", "gemini-b"])
+    #expect(try await provider(http).listModels() == [ModelInfo(id: "gemini-a"), ModelInfo(id: "gemini-b")])
     let r = http.requests[0]
     #expect(r.httpMethod == "GET")
     #expect(r.url?.absoluteString == "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000")

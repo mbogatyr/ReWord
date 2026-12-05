@@ -40,12 +40,16 @@ public struct OpenAICompatibleProvider: LLMProvider {
         return content
     }
 
-    public func listModels() async throws -> [String] {
+    public func listModels() async throws -> [ModelInfo] {
         let data = try await http.perform(makeRequest(path: "models", method: "GET"))
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = obj["data"] as? [[String: Any]]
         else { throw LLMError.decoding }
-        return items.compactMap { $0["id"] as? String }.sorted()
+        return items.compactMap { item -> ModelInfo? in
+            guard let id = item["id"] as? String else { return nil }
+            let created = (item["created"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) }
+            return ModelInfo(id: id, created: created)
+        }.sorted { $0.id < $1.id }
     }
 
     private func makeRequest(path: String, method: String) -> URLRequest {

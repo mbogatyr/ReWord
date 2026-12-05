@@ -39,18 +39,18 @@ public struct GeminiProvider: LLMProvider {
         return text
     }
 
-    public func listModels() async throws -> [String] {
+    public func listModels() async throws -> [ModelInfo] {
         let data = try await http.perform(makeRequest(path: "models", method: "GET", query: [URLQueryItem(name: "pageSize", value: "1000")]))
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = obj["models"] as? [[String: Any]]
         else { throw LLMError.decoding }
-        return items.compactMap { item -> String? in
+        return items.compactMap { item -> ModelInfo? in
             guard let name = item["name"] as? String,
                   let methods = item["supportedGenerationMethods"] as? [String],
                   methods.contains("generateContent")
             else { return nil }
-            return name.hasPrefix("models/") ? String(name.dropFirst("models/".count)) : name
-        }.sorted()
+            return ModelInfo(id: name.hasPrefix("models/") ? String(name.dropFirst("models/".count)) : name, created: nil)
+        }.sorted { $0.id < $1.id }
     }
 
     private func makeRequest(path: String, method: String, query: [URLQueryItem] = []) -> URLRequest {

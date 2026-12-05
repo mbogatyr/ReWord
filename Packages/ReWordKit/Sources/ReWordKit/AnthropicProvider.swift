@@ -40,12 +40,22 @@ public struct AnthropicProvider: LLMProvider {
         return text
     }
 
-    public func listModels() async throws -> [String] {
+    public func listModels() async throws -> [ModelInfo] {
         let data = try await http.perform(makeRequest(path: "models", method: "GET", query: [URLQueryItem(name: "limit", value: "1000")]))
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = obj["data"] as? [[String: Any]]
         else { throw LLMError.decoding }
-        return items.compactMap { $0["id"] as? String }.sorted()
+        return items.compactMap { item -> ModelInfo? in
+            guard let id = item["id"] as? String else { return nil }
+            return ModelInfo(id: id, created: (item["created_at"] as? String).flatMap(Self.parseDate))
+        }.sorted { $0.id < $1.id }
+    }
+
+    private static func parseDate(_ s: String) -> Date? {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = fractional.date(from: s) { return d }
+        return ISO8601DateFormatter().date(from: s)
     }
 
     private func makeRequest(path: String, method: String, query: [URLQueryItem] = []) -> URLRequest {
