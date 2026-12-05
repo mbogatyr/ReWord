@@ -177,6 +177,22 @@
         }
       }
     },
+    "Вернуть по умолчанию" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore default"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вернуть по умолчанию"
+          }
+        }
+      }
+    },
     "Все сохранённые замены будут удалены без возможности восстановления." : {
       "localizations" : {
         "en" : {
@@ -269,6 +285,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Действия"
+          }
+        }
+      }
+    },
+    "Для всех действий" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For all actions"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для всех действий"
+          }
+        }
+      }
+    },
+    "Добавляется перед инструкцией каждого действия; инструкция подставляется автоматически." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent before every action’s instruction; the instruction is added automatically."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавляется перед инструкцией каждого действия; инструкция подставляется автоматически."
           }
         }
       }
@@ -381,6 +429,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Из шаблона"
+          }
+        }
+      }
+    },
+    "Изменён" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modified"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменён"
           }
         }
       }
@@ -1069,6 +1133,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сервер: работает"
+          }
+        }
+      }
+    },
+    "Системный промпт" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System prompt"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Системный промпт"
           }
         }
       }

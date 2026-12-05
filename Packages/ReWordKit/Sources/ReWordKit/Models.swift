@@ -76,6 +76,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var historyLimit: Int
     /// Model used when an action leaves its model empty, per provider.
     public var defaultModels: [ProviderKind: String]
+    /// The user's own shared rules sent before every action's instruction; nil = `PromptBuilder.defaultSystem`.
+    public var systemPrompt: String?
     /// The one-time cleanup of the old Gemini alias (`ActionMigration.migrateAliasDefaultsOnce`) has run;
     /// after that, the alias is a user's own choice and is kept.
     public var aliasDefaultsMigrated: Bool
@@ -89,6 +91,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.historyLimit = HistoryLog.sanitized(historyLimit)
         self.defaultModels = defaultModels
         self.aliasDefaultsMigrated = false
+        self.systemPrompt = nil
     }
 
     /// Lenient: any missing field falls back to its default, so adding a field never invalidates an old settings.json.
@@ -103,6 +106,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         historyLimit = HistoryLog.sanitized(try c.decodeIfPresent(Int.self, forKey: .historyLimit) ?? d.historyLimit)
         defaultModels = (try? c.decodeIfPresent([ProviderKind: String].self, forKey: .defaultModels)) ?? d.defaultModels
         aliasDefaultsMigrated = (try? c.decodeIfPresent(Bool.self, forKey: .aliasDefaultsMigrated)) ?? d.aliasDefaultsMigrated
+        systemPrompt = (try? c.decodeIfPresent(String.self, forKey: .systemPrompt)) ?? nil
     }
 
     public static let defaultMaxTextLength = 20_000

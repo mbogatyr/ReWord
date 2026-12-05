@@ -154,7 +154,7 @@ struct Harness {
     }
     let factory = FactoryBox()
 
-    init(maxLength: Int = 20_000, text: String = "Привет", bundleID: String? = "com.example.app", provider result: String = "ok", defaultModels: [ProviderKind: String] = [:], models: [ModelInfo] = []) {
+    init(maxLength: Int = 20_000, text: String = "Привет", bundleID: String? = "com.example.app", provider result: String = "ok", defaultModels: [ProviderKind: String] = [:], models: [ModelInfo] = [], systemPrompt: String? = nil) {
         preparer = FakePreparer(log: log)
         provider = FakeProvider(log: log)
         bridge.selection = CapturedSelection(text: text, pid: 1, bundleID: bundleID)
@@ -171,7 +171,11 @@ struct Harness {
                 if let error = factory.error { throw error }
                 return provider
             },
-            settings: { AppSettings(maxTextLength: maxLength, defaultModels: defaultModels) },
+            settings: {
+                var s = AppSettings(maxTextLength: maxLength, defaultModels: defaultModels)
+                s.systemPrompt = systemPrompt
+                return s
+            },
             record: { history.entries.append($0) },
             rememberDefaultModel: { remembered.entries.append(($0, $1, $2)) })
         let states = self.states
@@ -258,6 +262,12 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         await h.runner.run(action())
         #expect(h.notifier.messages == [UserMessages.noSelection])
         #expect(h.provider.calls == 0)
+    }
+
+    @Test func customSystemPromptIsSent() async {
+        let h = Harness(systemPrompt: "Be terse.")
+        await h.runner.run(action())
+        #expect(h.provider.requests.first?.system == "Be terse.\n\nInstruction: Fix")
     }
 
     @Test func tooLongTextIsNeverSent() async {

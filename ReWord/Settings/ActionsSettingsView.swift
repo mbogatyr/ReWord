@@ -4,15 +4,28 @@ import SwiftUI
 
 struct ActionsSettingsView: View {
     let model: AppModel
-    @State private var selection: UUID?
+    @State private var selection: Item?
     @State private var confirmDelete = false
 
-    private var selectedAction: Action? { model.actions.first { $0.id == selection } }
+    /// A row of the list: the shared system prompt, or one action.
+    enum Item: Hashable { case systemPrompt, action(UUID) }
+
+    private var selectedID: UUID? {
+        if case .action(let id) = selection { id } else { nil }
+    }
+    private var selectedAction: Action? { model.actions.first { $0.id == selectedID } }
 
     var body: some View {
         SettingsListPane {
             List(selection: $selection) {
                 let _ = model.shortcutsRevision // re-render when a hotkey changes
+                // Group captions as plain rows: an inset list's section headers stick to the top as a bar.
+                groupCaption("Для всех действий")
+                Label("Системный промпт", systemImage: "text.alignleft")
+                    .tag(Item.systemPrompt)
+                    .listRowSeparator(.hidden)
+                groupCaption("Действия")
+                    .padding(.top, 6)
                 ForEach(model.actions) { action in
                     HStack {
                         Text(action.name.isEmpty ? String(localized: "Без названия") : action.name)
@@ -22,13 +35,13 @@ struct ActionsSettingsView: View {
                             Text(verbatim: shortcut).foregroundStyle(.secondary)
                         }
                     }
-                    .tag(action.id)
+                    .tag(Item.action(action.id))
                     .listRowSeparator(.hidden)
                 }
             }
-            .onDeleteCommand { if selection != nil { confirmDelete = true } }
+            .onDeleteCommand { if selectedID != nil { confirmDelete = true } }
         } footer: {
-            AddRemoveBar(canRemove: selection != nil, remove: { confirmDelete = true }) {
+            AddRemoveBar(canRemove: selectedID != nil, remove: { confirmDelete = true }) {
                 Menu {
                     Button("Пустое действие") { add(Action(name: String(localized: "Новое действие"), instruction: "", provider: .lmStudio, model: "")) }
                     Menu("Из шаблона") {
@@ -44,7 +57,9 @@ struct ActionsSettingsView: View {
                 .help("Добавить действие")
             }
         } detail: {
-            if let id = selection, model.actions.contains(where: { $0.id == id }) {
+            if selection == .systemPrompt {
+                SystemPromptEditor(model: model)
+            } else if let id = selectedID, model.actions.contains(where: { $0.id == id }) {
                 ActionEditor(model: model, action: Binding(
                     get: { model.actions.first { $0.id == id } ?? Action(id: id, name: "", instruction: "", provider: .lmStudio, model: "") },
                     set: { new in
@@ -55,7 +70,7 @@ struct ActionsSettingsView: View {
                 Text("Выберите действие").foregroundStyle(.secondary)
             }
         }
-        .onAppear { if selection == nil { selection = model.actions.first?.id } }
+        .onAppear { if selection == nil { selection = model.actions.first.map { .action($0.id) } ?? .systemPrompt } }
         .onChange(of: model.actions) { _, _ in model.scheduleActionsSave() }
         .onDisappear { model.flushPendingEdits() }
         .confirmationDialog("Удалить действие «\(selectedAction?.name ?? "")»?",
@@ -65,20 +80,65 @@ struct ActionsSettingsView: View {
         }
     }
 
+    private func groupCaption(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .selectionDisabled()
+            .listRowSeparator(.hidden)
+    }
+
     private func add(_ template: Action) {
         let fresh = Action(name: template.name, instruction: template.instruction, provider: template.provider,
                            model: template.model, temperature: template.temperature)
         model.addAction(fresh)
-        selection = fresh.id
+        selection = .action(fresh.id)
     }
 
     private func deleteSelected() {
-        guard let id = selection else { return }
+        guard let id = selectedID else { return }
         let next = model.actions.firstIndex { $0.id == id }.flatMap { i in
             model.actions.indices.contains(i + 1) ? model.actions[i + 1].id : (i > 0 ? model.actions[i - 1].id : nil)
         }
         model.deleteAction(id: id)
-        selection = next
+        selection = next.map { .action($0) } ?? .systemPrompt
+    }
+}
+
+/// The shared rules sent before every action's instruction (`AppSettings.systemPrompt`).
+private struct SystemPromptEditor: View {
+    @Bindable var model: AppModel
+
+    private var isCustom: Bool { model.settings.systemPrompt != nil }
+
+    var body: some View {
+        Form {
+            Section {
+                TextEditor(text: Binding(
+                    get: { model.settings.systemPrompt ?? PromptBuilder.defaultSystem },
+                    set: { text in
+                        // Blank or unchanged text means the built-in prompt.
+                        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        model.settings.systemPrompt = trimmed.isEmpty || trimmed == PromptBuilder.defaultSystem ? nil : text
+                    }))
+                    .font(.body)
+                    .scrollContentBackground(.hidden)
+                    .frame(minHeight: 220)
+            } header: {
+                Text("Системный промпт")
+            } footer: {
+                Text("Добавляется перед инструкцией каждого действия; инструкция подставляется автоматически.")
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                if isCustom { Text("Изменён").foregroundStyle(.secondary) }
+                Spacer()
+                Button("Вернуть по умолчанию") { model.settings.systemPrompt = nil }
+                    .disabled(!isCustom)
+            }
+        }
+        .formStyle(.grouped)
+        .onChange(of: model.settings.systemPrompt) { _, _ in model.scheduleSettingsSave() }
     }
 }
 

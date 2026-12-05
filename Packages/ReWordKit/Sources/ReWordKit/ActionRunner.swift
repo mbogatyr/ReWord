@@ -201,7 +201,7 @@ public final class ActionRunner {
                 log.notice("request sent: provider=\(providerName, privacy: .public) model=\(model, privacy: .public)")
                 let requestStart = ContinuousClock.now
                 let reply = try await llm.complete(CompletionRequest(
-                    system: PromptBuilder.system(for: action),
+                    system: PromptBuilder.system(for: action, base: config.systemPrompt),
                     user: selection.text,
                     model: model,
                     temperature: action.temperature))
