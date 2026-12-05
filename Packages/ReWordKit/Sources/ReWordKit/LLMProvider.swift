@@ -44,6 +44,8 @@ public enum LLMError: Error, Equatable {
     case decoding
     /// No model in the action, none saved as the provider default, and none could be picked.
     case noModelSelected
+    /// The API key exists in the Keychain but reading it was denied or cancelled.
+    case keychainAccessDenied
 }
 
 /// nil for 2xx; otherwise the mapped error.

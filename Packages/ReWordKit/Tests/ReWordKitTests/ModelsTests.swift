@@ -82,3 +82,21 @@ import Foundation
     let (_, again) = ActionMigration.resetForeignModels(out)
     #expect(!again)
 }
+
+@Test func fillDefaultModelOnlyWhenEmpty() {
+    var s = AppSettings()
+    let first = s.fillDefaultModelIfEmpty("a", for: .gemini)
+    #expect(first)
+    #expect(s.defaultModels[.gemini] == "a")
+    // A default the user set meanwhile is never overwritten.
+    let second = s.fillDefaultModelIfEmpty("b", for: .gemini)
+    #expect(!second)
+    #expect(s.defaultModels[.gemini] == "a")
+    s.defaultModels[.openAI] = ""
+    let emptyString = s.fillDefaultModelIfEmpty("c", for: .openAI)
+    #expect(emptyString)
+    #expect(s.defaultModels[.openAI] == "c")
+    let emptyModel = s.fillDefaultModelIfEmpty("", for: .anthropic)
+    #expect(!emptyModel)
+    #expect(s.defaultModels[.anthropic] == nil)
+}

@@ -148,6 +148,13 @@ struct Harness {
     @MainActor final class StateBox { var seen: [RunnerState] = [] }
     @MainActor final class RememberedBox { var entries: [(ProviderKind, String)] = [] }
     @MainActor final class EventBox { var seen: [RunEvent] = [] }
+    /// Controls the (async) provider factory: optional gate and error, call count.
+    @MainActor final class FactoryBox {
+        var gate: AsyncGate?
+        var error: Error?
+        var calls = 0
+    }
+    let factory = FactoryBox()
 
     init(threshold: Int = 20_000, text: String = "Привет", bundleID: String? = "com.example.app", provider result: String = "ok", defaultModels: [ProviderKind: String] = [:], models: [ModelInfo] = []) {
         preparer = FakePreparer(log: log)
@@ -160,7 +167,12 @@ struct Harness {
         let remembered = self.remembered
         runner = ActionRunner(
             bridge: bridge, notifier: notifier, confirmer: confirmer, localModels: preparer,
-            makeProvider: { _ in provider },
+            makeProvider: { [factory] _ in
+                factory.calls += 1
+                if let gate = factory.gate { await gate.pass() }
+                if let error = factory.error { throw error }
+                return provider
+            },
             settings: { AppSettings(longTextThreshold: threshold, defaultModels: defaultModels) },
             record: { history.entries.append($0) },
             rememberDefaultModel: { remembered.entries.append(($0, $1)) })
@@ -501,6 +513,59 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
     }
 }
 
+@Suite @MainActor struct AsyncFactoryTests {
+    @Test func providerIsMadeOncePerRun() async {
+        let h = Harness(models: [ModelInfo(id: "gemini-2.5-flash")])
+        await h.runner.run(action(.gemini, model: ""))
+        #expect(h.factory.calls == 1)
+        #expect(h.provider.calls == 1)
+    }
+
+    @Test func factoryErrorNotifies() async {
+        let h = Harness()
+        h.factory.error = LLMError.keychainAccessDenied
+        await h.runner.run(action(.openAI))
+        let message = UserMessages.text(for: LLMError.keychainAccessDenied, provider: .openAI)
+        #expect(message.contains("OpenAI"))
+        #expect(h.notifier.messages == [message])
+        #expect(h.events.seen == [.started, .failed(message: message)])
+        #expect(h.provider.calls == 0)
+    }
+
+    /// The factory may wait on a Keychain prompt; a cancel meanwhile frees the runner at once
+    /// and the late result (provider or error) is ignored.
+    @Test(arguments: [false, true]) func cancelWhileMakingProviderIsSilent(factoryFails: Bool) async {
+        let h = Harness()
+        let gate = AsyncGate()
+        h.factory.gate = gate
+        if factoryFails { h.factory.error = LLMError.keychainAccessDenied }
+        let a = action(.openAI)
+        h.runner.trigger(a)
+        await gate.waitEntered()
+        #expect(h.runner.state == .working(actionID: a.id))
+        h.runner.cancel()
+        #expect(h.runner.state == .idle)
+        gate.open()
+        await h.drain()
+        #expect(h.provider.calls == 0)
+        #expect(h.notifier.messages.isEmpty)
+        #expect(h.events.seen == [.started])
+        #expect(h.history.entries.isEmpty)
+        #expect(h.runner.state == .idle)
+    }
+
+    @Test func timeoutMessageNamesModelAndLimit() async {
+        let h = Harness()
+        h.provider.result = .failure(LLMError.timeout)
+        await h.runner.run(action(.openAI, model: "slow-thinker"))
+        let message = UserMessages.text(for: LLMError.timeout, provider: .openAI, model: "slow-thinker")
+        #expect(message == L10n.string("\("OpenAI") не ответил за \(180) с — модель \("slow-thinker") может долго думать; выберите более быструю"))
+        #expect(h.notifier.messages == [message])
+        // Without a model (e.g. listing models) the generic text is used.
+        #expect(UserMessages.text(for: LLMError.timeout, provider: .openAI) == L10n.string("\("OpenAI") не ответил вовремя."))
+    }
+}
+
 @Suite @MainActor struct EffectiveModelTests {
     @Test func explicitModelIsUsed() async {
         let h = Harness(defaultModels: [.anthropic: "saved"])
@@ -586,6 +651,15 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         #expect(h.provider.calls == 0)
         #expect(h.provider.listCalls == 0)
         #expect(h.events.seen == [.started, .failed(message: message)])
+    }
+
+    @Test func customWithoutModelSendsEmptyModel() async {
+        let h = Harness()
+        await h.runner.run(action(.custom, model: ""))
+        #expect(h.provider.requests.map(\.model) == [""])
+        #expect(h.provider.listCalls == 0)
+        #expect(h.remembered.entries.isEmpty)
+        #expect(h.events.seen == [.started, .succeeded])
     }
 
     @Test func lmStudioPreparesSavedDefault() async {

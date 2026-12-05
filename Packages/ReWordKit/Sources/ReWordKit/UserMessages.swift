@@ -10,7 +10,8 @@ public enum UserMessages {
         L10n.string("Файл настроек ReWord повреждён и сохранён как \(savedAs); загружены значения по умолчанию")
     }
 
-    public static func text(for error: Error, provider: ProviderKind) -> String {
+    /// `model`: the model the request used, if known; it makes the timeout text more specific.
+    public static func text(for error: Error, provider: ProviderKind, model: String? = nil) -> String {
         let p = provider.displayName
         if let e = error as? LLMError {
             switch e {
@@ -18,12 +19,16 @@ public enum UserMessages {
             case .missingBaseURL: return L10n.string("Не задан адрес для \(p).")
             case .unauthorized: return L10n.string("\(p) не принял ключ. Проверьте его в настройках.")
             case .rateLimited: return L10n.string("\(p): превышен лимит запросов. Попробуйте позже.")
-            case .timeout: return L10n.string("\(p) не ответил вовремя.")
+            case .timeout:
+                guard let model, !model.isEmpty else { return L10n.string("\(p) не ответил вовремя.") }
+                let seconds = Int(ProviderFactory.timeout(for: provider))
+                return L10n.string("\(p) не ответил за \(seconds) с — модель \(model) может долго думать; выберите более быструю")
             case .network(let m): return L10n.string("Нет связи с \(p): \(m)")
             case .http(let s, let m): return L10n.string("\(p) вернул ошибку \(s): \(m)")
             case .emptyResponse: return L10n.string("Модель вернула пустой ответ.")
             case .truncated: return L10n.string("Ответ модели обрезан — текст не изменён")
             case .noModelSelected: return L10n.string("Для \(p) не выбрана модель — выберите её в действии или в Настройках → Провайдеры")
+            case .keychainAccessDenied: return L10n.string("Нет доступа к ключу \(p) в связке ключей — разрешите доступ (Настройки → Провайдеры)")
             case .decoding: return L10n.string("Не удалось разобрать ответ \(p).")
             }
         }

@@ -98,6 +98,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public func baseURL(for kind: ProviderKind) -> URL? {
         baseURLs[kind] ?? kind.defaultBaseURL
     }
+
+    /// Sets the provider's default model only if none is set (nil or empty), so an auto-picked
+    /// model never overwrites one the user chose meanwhile. Returns whether it changed.
+    @discardableResult
+    public mutating func fillDefaultModelIfEmpty(_ model: String, for kind: ProviderKind) -> Bool {
+        guard !model.isEmpty, defaultModels[kind]?.isEmpty ?? true else { return false }
+        defaultModels[kind] = model
+        return true
+    }
 }
 
 public enum Outcome: String, Codable, Sendable {

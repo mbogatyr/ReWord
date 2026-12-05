@@ -51,6 +51,11 @@ private func englishBundle() throws -> Bundle {
     #expect(String(localized: "Не задан адрес для \(p).", bundle: en) == "No address set for OpenAI.")
     let s = 500, m = "x"
     #expect(String(localized: "\(p) вернул ошибку \(s): \(m)", bundle: en) == "OpenAI returned error 500: x")
+    let secs = 180, model = "o3"
+    #expect(String(localized: "\(p) не ответил за \(secs) с — модель \(model) может долго думать; выберите более быструю", bundle: en)
+            == "OpenAI did not respond within 180 s — the model o3 may be thinking for a long time; choose a faster one")
+    #expect(String(localized: "Нет доступа к ключу \(p) в связке ключей — разрешите доступ (Настройки → Провайдеры)", bundle: en)
+            == "No access to the OpenAI key in the keychain — allow access (Settings → Providers)")
 }
 
 @Test func appLanguageEffectiveLanguage() {

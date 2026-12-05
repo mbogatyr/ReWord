@@ -58,7 +58,13 @@ private struct ProviderRow: View {
             Text(status).font(.callout).foregroundStyle(status.hasPrefix("✓") ? .green : .secondary)
         }
         .onAppear {
-            key = model.secrets.apiKey(for: kind) ?? ""
+            // A failed read leaves the field empty with loadedKey "", so commitKey never deletes the stored key.
+            do {
+                key = try model.secrets.apiKey(for: kind) ?? ""
+            } catch {
+                key = ""
+                keyError = UserMessages.text(for: LLMError.keychainAccessDenied, provider: kind)
+            }
             loadedKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
             urlText = model.settings.baseURLs[kind]?.absoluteString ?? ""
             model.registerFlusher("provider-\(kind.rawValue)") { commitKey(); commitURL() }

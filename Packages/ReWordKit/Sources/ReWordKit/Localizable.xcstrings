@@ -528,6 +528,38 @@
           }
         }
       }
+    },
+    "%@ не ответил за %lld с — модель %@ может долго думать; выберите более быструю": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не ответил за %lld с — модель %@ может долго думать; выберите более быструю"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ did not respond within %lld s — the model %@ may be thinking for a long time; choose a faster one"
+          }
+        }
+      }
+    },
+    "Нет доступа к ключу %@ в связке ключей — разрешите доступ (Настройки → Провайдеры)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет доступа к ключу %@ в связке ключей — разрешите доступ (Настройки → Провайдеры)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No access to the %@ key in the keychain — allow access (Settings → Providers)"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -104,14 +104,16 @@ final class AppModel {
             confirmer: LongTextConfirmer(),
             localModels: lm,
             makeProvider: { kind in
+                // The Keychain read may wait on a system prompt: keep it off the main actor.
                 let current = box.model?.settings ?? AppSettings()
-                return try ProviderFactory(settings: current, secrets: secrets, http: http).make(kind)
+                return try await ProviderFactory(settings: current, secrets: secrets, http: http).makeInBackground(kind)
             },
             settings: { box.model?.settings ?? AppSettings() },
             record: { entry in box.model?.record(entry) },
             rememberDefaultModel: { kind, model in
-                box.model?.settings.defaultModels[kind] = model
-                box.model?.saveSettings()
+                // Never overwrite a default the user set while the run was in flight.
+                guard let appModel = box.model, appModel.settings.fillDefaultModelIfEmpty(model, for: kind) else { return }
+                appModel.saveSettings()
             })
         box.model = self
 
@@ -305,8 +307,7 @@ final class AppModel {
         guard settings.defaultModels[kind]?.isEmpty ?? true else { return }
         guard let models = try? await makeProvider(kind).listModels(),
               let pick = DefaultModelPicker.pick(for: kind, models: models),
-              settings.defaultModels[kind]?.isEmpty ?? true else { return }
-        settings.defaultModels[kind] = pick
+              settings.fillDefaultModelIfEmpty(pick, for: kind) else { return }
         saveSettings()
     }
 
@@ -319,8 +320,8 @@ final class AppModel {
         }
     }
 
-    private func makeProvider(_ kind: ProviderKind) throws -> any LLMProvider {
-        try ProviderFactory(settings: settings, secrets: secrets, http: URLSessionHTTPClient()).make(kind)
+    private func makeProvider(_ kind: ProviderKind) async throws -> any LLMProvider {
+        try await ProviderFactory(settings: settings, secrets: secrets, http: URLSessionHTTPClient()).makeInBackground(kind)
     }
 
     // MARK: History

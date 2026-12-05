@@ -69,7 +69,7 @@ public final class ActionRunner {
     @ObservationIgnored private let notifier: UserNotifying
     @ObservationIgnored private let confirmer: LongTextConfirming
     @ObservationIgnored private let localModels: LocalModelPreparing
-    @ObservationIgnored private let makeProvider: (ProviderKind) throws -> any LLMProvider
+    @ObservationIgnored private let makeProvider: (ProviderKind) async throws -> any LLMProvider
     @ObservationIgnored private let settings: () -> AppSettings
     @ObservationIgnored private let record: (HistoryEntry) -> Void
     @ObservationIgnored private let rememberDefaultModel: (ProviderKind, String) -> Void
@@ -85,7 +85,8 @@ public final class ActionRunner {
                 notifier: UserNotifying,
                 confirmer: LongTextConfirming,
                 localModels: LocalModelPreparing,
-                makeProvider: @escaping (ProviderKind) throws -> any LLMProvider,
+                /// May wait on a Keychain prompt: must not block the main actor (see `ProviderFactory.makeInBackground`).
+                makeProvider: @escaping (ProviderKind) async throws -> any LLMProvider,
                 settings: @escaping () -> AppSettings,
                 record: @escaping (HistoryEntry) -> Void,
                 rememberDefaultModel: @escaping (ProviderKind, String) -> Void) {
@@ -163,17 +164,19 @@ public final class ActionRunner {
         let providerName = action.provider.rawValue
 
         var madeProvider: (any LLMProvider)?
-        func provider() throws -> any LLMProvider {
+        func provider() async throws -> any LLMProvider {
             if let madeProvider { return madeProvider }
-            let p = try makeProvider(action.provider)
+            let p = try await makeProvider(action.provider)
             madeProvider = p
             return p
         }
+        var usedModel: String?
 
         do {
             let (model, picked) = try await effectiveModel(for: action, settings: config, provider: provider)
             if isStale() { return }
-            log.info("run start: action=\(action.name, privacy: .public) provider=\(providerName, privacy: .public) model=\(model, privacy: .public)")
+            usedModel = model
+            log.notice("run start: action=\(action.name, privacy: .public) provider=\(providerName, privacy: .public) model=\(model, privacy: .public)")
 
             if action.provider == .lmStudio {
                 let id = action.id
@@ -187,8 +190,9 @@ public final class ActionRunner {
                 update(.working(actionID: action.id))
             }
 
-            let llm = try provider()
-            log.info("request sent: provider=\(providerName, privacy: .public)")
+            let llm = try await provider()
+            if isStale() { return }
+            log.notice("request sent: provider=\(providerName, privacy: .public)")
             let requestStart = ContinuousClock.now
             let raw = try await llm.complete(CompletionRequest(
                 system: PromptBuilder.system(for: action),
@@ -197,7 +201,7 @@ public final class ActionRunner {
                 temperature: action.temperature))
             if isStale() { return }
             let requestMs = Int((ContinuousClock.now - requestStart) / .milliseconds(1))
-            log.info("response received: \(requestMs, privacy: .public) ms")
+            log.notice("response received: \(requestMs, privacy: .public) ms")
             // An auto-picked model becomes the default only once it has actually worked.
             if picked { rememberDefaultModel(action.provider, model) }
 
@@ -233,10 +237,10 @@ public final class ActionRunner {
         } catch {
             // Cancellation is silent, including errors surfaced by a cancelled subprocess.
             if error is CancellationError || isStale() {
-                log.info("run cancelled after \(elapsedMs(), privacy: .public) ms")
+                log.notice("run cancelled after \(elapsedMs(), privacy: .public) ms")
                 return
             }
-            let message = UserMessages.text(for: error, provider: action.provider)
+            let message = UserMessages.text(for: error, provider: action.provider, model: usedModel)
             log.error("run failed after \(elapsedMs(), privacy: .public) ms: \(String(describing: type(of: error)), privacy: .public): \(message, privacy: .public)")
             notifier.notify(message)
             onEvent?(.failed(message: message))
@@ -245,20 +249,24 @@ public final class ActionRunner {
 
     /// The action's own model; else the provider's saved default; else (cloud providers) one picked
     /// from the provider's model list (`picked` = true; the caller remembers it after a successful
-    /// request). Throws `noModelSelected` when none can be found.
+    /// request). A custom server gets "" (many ignore the field). Throws `noModelSelected` when none can be found.
     private func effectiveModel(for action: Action, settings config: AppSettings,
-                                provider: () throws -> any LLMProvider) async throws -> (model: String, picked: Bool) {
+                                provider: () async throws -> any LLMProvider) async throws -> (model: String, picked: Bool) {
         if !action.model.isEmpty { return (action.model, false) }
         if let saved = config.defaultModels[action.provider], !saved.isEmpty { return (saved, false) }
         switch action.provider {
         case .openAI, .anthropic, .gemini:
-            log.info("no model set, listing models for \(action.provider.rawValue, privacy: .public)")
+            log.notice("no model set, listing models for \(action.provider.rawValue, privacy: .public)")
             let models = try await provider().listModels()
             guard let picked = DefaultModelPicker.pick(for: action.provider, models: models) else {
                 throw LLMError.noModelSelected
             }
             return (picked, true)
-        case .lmStudio, .custom:
+        case .custom:
+            log.notice("no model set for custom provider, sending an empty model")
+            return ("", false)
+        case .lmStudio:
+            log.notice("no model set for LM Studio")
             throw LLMError.noModelSelected
         }
     }

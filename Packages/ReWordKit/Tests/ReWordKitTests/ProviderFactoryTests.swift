@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import Security
 @testable import ReWordKit
 
 private func factory(settings: AppSettings = AppSettings(), keys: [ProviderKind: String] = [:]) -> ProviderFactory {
@@ -37,10 +38,43 @@ private func factory(settings: AppSettings = AppSettings(), keys: [ProviderKind:
     }
 }
 
-@Test func factoryUsesSixtySecondTimeoutForCloud() async throws {
+@Test func factoryUsesLongTimeoutForCloud() async throws {
     let body = Data(#"{"choices":[{"message":{"content":"ok"}}]}"#.utf8)
     let http = MockHTTPClient(responses: [(200, body)])
     let f = ProviderFactory(settings: AppSettings(), secrets: InMemorySecretStore(keys: [.openAI: "k"]), http: http)
     _ = try await f.make(.openAI).complete(CompletionRequest(system: "s", user: "u", model: "m"))
-    #expect(http.requests.first?.timeoutInterval == 60)
+    #expect(http.requests.first?.timeoutInterval == 180)
+    #expect(ProviderFactory.timeout(for: .openAI) == 180)
+    #expect(ProviderFactory.timeout(for: .lmStudio) == 300)
+}
+
+@Test func deniedKeychainReadIsNotMissingKey() {
+    let secrets = InMemorySecretStore(keys: [.openAI: "k"], readError: KeychainError(status: errSecUserCanceled))
+    let f = ProviderFactory(settings: AppSettings(), secrets: secrets, http: MockHTTPClient())
+    #expect(throws: LLMError.keychainAccessDenied) { try f.make(.openAI) }
+    #expect(throws: Never.self) { _ = try f.make(.lmStudio) } // LM Studio never reads the keychain
+}
+
+/// Records whether the key was read on the main thread.
+private final class ThreadSpySecretStore: SecretStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _readOnMain: [Bool] = []
+    var readOnMain: [Bool] { lock.withLock { _readOnMain } }
+    func apiKey(for kind: ProviderKind) throws -> String? {
+        let main = Thread.isMainThread
+        lock.withLock { _readOnMain.append(main) }
+        return "k"
+    }
+    func setAPIKey(_ key: String?, for kind: ProviderKind) throws {}
+}
+
+@MainActor @Test func backgroundMakeReadsKeychainOffMainThread() async throws {
+    let spy = ThreadSpySecretStore()
+    let f = ProviderFactory(settings: AppSettings(), secrets: spy, http: MockHTTPClient())
+    _ = try await f.makeInBackground(.openAI)
+    #expect(spy.readOnMain == [false])
+    let denied = ProviderFactory(settings: AppSettings(),
+                                 secrets: InMemorySecretStore(readError: KeychainError(status: errSecAuthFailed)),
+                                 http: MockHTTPClient())
+    await #expect(throws: LLMError.keychainAccessDenied) { try await denied.makeInBackground(.gemini) }
 }

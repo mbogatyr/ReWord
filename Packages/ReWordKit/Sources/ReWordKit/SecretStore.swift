@@ -2,7 +2,10 @@ import Foundation
 import Security
 
 public protocol SecretStore: Sendable {
-    func apiKey(for kind: ProviderKind) -> String?
+    /// nil when no key is stored. Throws `KeychainError` when the key exists but can't be read
+    /// (access denied, prompt cancelled, interaction not allowed, …), so that never looks like "not set".
+    /// May block on a system prompt: call it off the main actor when a run is waiting on it.
+    func apiKey(for kind: ProviderKind) throws -> String?
     /// nil or empty (after trimming) deletes the key; otherwise overwrites.
     func setAPIKey(_ key: String?, for kind: ProviderKind) throws
 }
@@ -25,14 +28,22 @@ public struct KeychainSecretStore: SecretStore {
         ]
     }
 
-    public func apiKey(for kind: ProviderKind) -> String? {
+    public func apiKey(for kind: ProviderKind) throws -> String? {
         var q = query(kind)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess,
-              let data = out as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        return try Self.readResult(status: status, data: out as? Data)
+    }
+
+    /// Maps a `SecItemCopyMatching` result: not found → nil; success → the text; anything else throws.
+    static func readResult(status: OSStatus, data: Data?) throws -> String? {
+        switch status {
+        case errSecSuccess: return data.flatMap { String(data: $0, encoding: .utf8) }
+        case errSecItemNotFound: return nil
+        default: throw KeychainError(status: status)
+        }
     }
 
     public func setAPIKey(_ key: String?, for kind: ProviderKind) throws {
@@ -56,10 +67,18 @@ public struct KeychainSecretStore: SecretStore {
 public final class InMemorySecretStore: SecretStore, @unchecked Sendable {
     private let lock = NSLock()
     private var keys: [ProviderKind: String]
+    private let readError: Error?
 
-    public init(keys: [ProviderKind: String] = [:]) { self.keys = keys }
+    /// `readError`: thrown by every read (simulates a denied Keychain access).
+    public init(keys: [ProviderKind: String] = [:], readError: Error? = nil) {
+        self.keys = keys
+        self.readError = readError
+    }
 
-    public func apiKey(for kind: ProviderKind) -> String? { lock.withLock { keys[kind] } }
+    public func apiKey(for kind: ProviderKind) throws -> String? {
+        if let readError { throw readError }
+        return lock.withLock { keys[kind] }
+    }
 
     public func setAPIKey(_ key: String?, for kind: ProviderKind) throws {
         let trimmed = key?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
