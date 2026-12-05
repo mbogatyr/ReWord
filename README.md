@@ -79,6 +79,16 @@ and turn ReWord on in the list again.
 
 The build uses the Hardened Runtime, so foreign code can't be injected into ReWord to borrow its permissions.
 
+## Release
+
+```sh
+scripts/make-release.sh
+```
+
+builds a universal Release app and writes `dist/ReWord.dmg` with `dist/ReWord.dmg.sha256` (no version in the file names or the DMG window title); `dist/` is gitignored. The DMG window shows the app, an Applications link and a trail of sparkles between them (drawn by `scripts/make-dmg-background.swift`). Finder lays the window out through AppleScript, so the first run asks to let the terminal control Finder. The version comes from `CFBundleShortVersionString` in `project.yml`. The app is signed as set in `Config/Signing*.xcconfig`, with the Hardened Runtime and without the debugging entitlement.
+
+Without a Developer ID certificate the build isn't notarized, so on first launch macOS refuses to open it: open it from System Settings → Privacy & Security → Open Anyway.
+
 ## Icon
 
 The app icon is drawn by a script: `swift scripts/make-app-icon.swift` (from the repository root) rewrites `ReWord/Assets.xcassets/AppIcon.appiconset`.
