@@ -109,6 +109,8 @@ final class FakeProvider: LLMProvider, @unchecked Sendable {
     var listCalls: Int { lock.withLock { _listCalls } }
     var result: Result<String, Error> = .success("ok")
     var models: [ModelInfo] = []
+    var listError: Error?
+    var listGate: AsyncGate?
     var gate: AsyncGate?
     let log: EventLog
 
@@ -122,6 +124,8 @@ final class FakeProvider: LLMProvider, @unchecked Sendable {
     }
     func listModels() async throws -> [ModelInfo] {
         lock.withLock { _listCalls += 1 }
+        if let listGate { await listGate.pass() }
+        if let listError { throw listError }
         return models
     }
 }
@@ -522,6 +526,44 @@ private func action(_ provider: ProviderKind = .anthropic, model: String = "m") 
         #expect(h.remembered.entries.first?.1 == "gemini-2.5-flash")
         #expect(h.provider.requests.map(\.model) == ["gemini-2.5-flash"])
         #expect(h.events.seen == [.started, .succeeded])
+    }
+
+    @Test func autoPickIsRememberedOnlyAfterSuccess() async {
+        let h = Harness(models: [ModelInfo(id: "gemini-2.5-flash")])
+        h.provider.result = .failure(LLMError.unauthorized)
+        await h.runner.run(action(.gemini, model: ""))
+        #expect(h.remembered.entries.isEmpty)
+        #expect(h.events.seen.last == .failed(message: UserMessages.text(for: LLMError.unauthorized, provider: .gemini)))
+
+        let ok = Harness(models: [ModelInfo(id: "gemini-2.5-flash")])
+        await ok.runner.run(action(.gemini, model: ""))
+        #expect(ok.remembered.entries.count == 1)
+    }
+
+    @Test func listModelsFailureSurfacesAndRemembersNothing() async {
+        let h = Harness(models: [ModelInfo(id: "gemini-2.5-flash")])
+        h.provider.listError = LLMError.timeout
+        await h.runner.run(action(.gemini, model: ""))
+        let message = UserMessages.text(for: LLMError.timeout, provider: .gemini)
+        #expect(h.notifier.messages == [message])
+        #expect(h.events.seen == [.started, .failed(message: message)])
+        #expect(h.remembered.entries.isEmpty)
+        #expect(h.provider.calls == 0)
+    }
+
+    @Test func cancelDuringAutoPickIsSilentAndRemembersNothing() async {
+        let h = Harness(models: [ModelInfo(id: "gemini-2.5-flash")])
+        let gate = AsyncGate()
+        h.provider.listGate = gate
+        h.runner.trigger(action(.gemini, model: ""))
+        await gate.waitEntered()
+        h.runner.cancel()
+        gate.open()
+        await h.drain()
+        #expect(h.events.seen == [.started])
+        #expect(h.notifier.messages.isEmpty)
+        #expect(h.remembered.entries.isEmpty)
+        #expect(h.provider.calls == 0)
     }
 
     @Test func noModelAvailableFailsWithMessage() async {

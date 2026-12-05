@@ -162,8 +162,16 @@ public final class ActionRunner {
         }
         let providerName = action.provider.rawValue
 
+        var madeProvider: (any LLMProvider)?
+        func provider() throws -> any LLMProvider {
+            if let madeProvider { return madeProvider }
+            let p = try makeProvider(action.provider)
+            madeProvider = p
+            return p
+        }
+
         do {
-            let model = try await effectiveModel(for: action, settings: config)
+            let (model, picked) = try await effectiveModel(for: action, settings: config, provider: provider)
             if isStale() { return }
             log.info("run start: action=\(action.name, privacy: .public) provider=\(providerName, privacy: .public) model=\(model, privacy: .public)")
 
@@ -179,15 +187,19 @@ public final class ActionRunner {
                 update(.working(actionID: action.id))
             }
 
-            let provider = try makeProvider(action.provider)
+            let llm = try provider()
             log.info("request sent: provider=\(providerName, privacy: .public)")
-            let raw = try await provider.complete(CompletionRequest(
+            let requestStart = ContinuousClock.now
+            let raw = try await llm.complete(CompletionRequest(
                 system: PromptBuilder.system(for: action),
                 user: selection.text,
                 model: model,
                 temperature: action.temperature))
             if isStale() { return }
-            log.info("response received: \(elapsedMs(), privacy: .public) ms")
+            let requestMs = Int((ContinuousClock.now - requestStart) / .milliseconds(1))
+            log.info("response received: \(requestMs, privacy: .public) ms")
+            // An auto-picked model becomes the default only once it has actually worked.
+            if picked { rememberDefaultModel(action.provider, model) }
 
             let result = ResponseCleaner.clean(raw, original: selection.text)
             if result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -232,20 +244,20 @@ public final class ActionRunner {
     }
 
     /// The action's own model; else the provider's saved default; else (cloud providers) one picked
-    /// from the provider's model list and remembered. Throws `noModelSelected` when none can be found.
-    private func effectiveModel(for action: Action, settings config: AppSettings) async throws -> String {
-        if !action.model.isEmpty { return action.model }
-        if let saved = config.defaultModels[action.provider], !saved.isEmpty { return saved }
+    /// from the provider's model list (`picked` = true; the caller remembers it after a successful
+    /// request). Throws `noModelSelected` when none can be found.
+    private func effectiveModel(for action: Action, settings config: AppSettings,
+                                provider: () throws -> any LLMProvider) async throws -> (model: String, picked: Bool) {
+        if !action.model.isEmpty { return (action.model, false) }
+        if let saved = config.defaultModels[action.provider], !saved.isEmpty { return (saved, false) }
         switch action.provider {
         case .openAI, .anthropic, .gemini:
-            let provider = try makeProvider(action.provider)
             log.info("no model set, listing models for \(action.provider.rawValue, privacy: .public)")
-            let models = try await provider.listModels()
+            let models = try await provider().listModels()
             guard let picked = DefaultModelPicker.pick(for: action.provider, models: models) else {
                 throw LLMError.noModelSelected
             }
-            rememberDefaultModel(action.provider, picked)
-            return picked
+            return (picked, true)
         case .lmStudio, .custom:
             throw LLMError.noModelSelected
         }

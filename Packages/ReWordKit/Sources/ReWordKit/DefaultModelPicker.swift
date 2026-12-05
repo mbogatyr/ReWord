@@ -49,7 +49,7 @@ public enum DefaultModelPicker {
 
     // MARK: OpenAI
 
-    private static let openAIExcluded = ["audio", "realtime", "search", "transcribe", "tts", "image"]
+    private static let openAIExcluded = ["audio", "realtime", "search", "transcribe", "tts", "image", "codex", "deep-research"]
 
     private static func pickOpenAI(_ models: [ModelInfo]) -> String? {
         let minis = models.filter { m in
